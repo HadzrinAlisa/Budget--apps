@@ -9,8 +9,8 @@
   const GROUPS = [
     { id: 'tetap', name: 'Komitmen tetap' },
     { id: 'harian', name: 'Perbelanjaan harian' },
-    { id: 'shopee', name: 'Shopee SPayLater' },
-    { id: 'ansuran', name: 'TikTok PayLater' },
+    { id: 'shopee', name: 'Bil PayLater' },
+    { id: 'ansuran', name: 'Ansuran PayLater' },
     { id: 'tabung', name: 'Tabung & simpanan' }
   ];
   const TYPES = {
@@ -64,6 +64,9 @@
   const itemPaid = (S, m, id) => sum(txns(S).filter(t => t.month === m && t.ref === id && cash(t) && (OUT.includes(t.type) || t.type === 'simpan')), t => t.amount);
 
   /* ---------- PayLater ---------- */
+  /* Nama PayLater berbil diisi oleh pengguna. Rekod lama (sebelum nama boleh diisi) semuanya bil Shopee. */
+  const billName = S => { const s = (S.config.paylater || {}).shopee || {}; return s.name || ((s.bills || []).length ? 'Shopee SPayLater' : ''); };
+  const groupName = (S, g) => { if (g.id === 'shopee') return billName(S) || g.name; const v = g.id === 'ansuran' ? [...new Set(((S.config.paylater || {}).plans || []).map(p => p.provider))] : []; return v.length === 1 ? v[0] : g.name; };
   function shopee(S) {
     const bills = [...(((S.config.paylater || {}).shopee || {}).bills || [])].sort((a, b) => a.month < b.month ? -1 : 1).map(b => {
       const pays = txns(S).filter(t => t.type === 'paylater' && t.ref === 'shopee' && t.month === b.month);
@@ -87,7 +90,7 @@
   function draft(S, m) {
     const items = ((S.config.templat || {}).items || []).filter(i => i.recurring !== false && (!i.from || i.from <= m) && (!i.until || m <= i.until)).map(i => { const { bills, ...x } = i; return { ...x, ...((bills || {})[m] || {}) }; }); /* bills[m]: amaun/tarikh sebenar untuk satu bulan */
     const b = shopee(S).bills.find(x => x.month === m);
-    if (b) items.push({ id: 'shopee', group: 'shopee', name: 'Shopee SPayLater', amount: b.amount, due: b.due });
+    if (b) items.push({ id: 'shopee', group: 'shopee', name: billName(S), amount: b.amount, due: b.due });
     for (const p of plans(S)) {
       const k = diffM(p.start, m), base = { id: 'p-' + p.id, group: 'ansuran', name: p.name };
       if (k < 0 || p.complete) continue;
@@ -172,7 +175,7 @@
     const saved = sum(of('simpan'), t => t.amount), drawn = sum(of('keluar'), t => t.amount);
     const groups = GROUPS.map(g => {
       const items = rec.items.filter(i => i.group === g.id), used = sum(items, i => itemPaid(S, m, i.id));
-      return { ...g, items, plan: T.by[g.id], used, pct: T.by[g.id] ? Math.round(used / T.by[g.id] * 100) : 0 };
+      return { ...g, name: groupName(S, g), items, plan: T.by[g.id], used, pct: T.by[g.id] ? Math.round(used / T.by[g.id] * 100) : 0 };
     });
     const inPlan = sum(groups, g => g.used);
     return {
@@ -206,7 +209,7 @@
   /* ---------- bayaran akan datang & amaran ---------- */
   function upcoming(S, now) {
     const out = [], cur = now.slice(0, 7), put = (name, amount, due, extra) => out.push({ name, amount, due, days: days(now, due), ...extra });
-    for (const b of shopee(S).bills) if (!b.done && b.amount !== 0 && b.due) put('Shopee SPayLater, bil ' + shortM(b.month), b.left, b.due, { ref: 'shopee', month: b.month });
+    for (const b of shopee(S).bills) if (!b.done && b.amount !== 0 && b.due) put(billName(S) + ', bil ' + shortM(b.month), b.left, b.due, { ref: 'shopee', month: b.month });
     for (const p of plans(S)) for (const x of p.list) if (!x.done && x.due) put(p.name + ' ' + x.n + '/' + p.count, x.left, x.due, { ref: 'p-' + p.id, month: x.month, n: x.n });
     const ms = new Set([...Object.keys(S.months || {}), cur, addM(cur, 1)]);
     for (const m of ms) for (const i of budget(S, m).items) {
@@ -233,7 +236,7 @@
     const U = upcoming(S, now), late = U.filter(u => u.days < 0), soon = U.filter(u => u.days >= 0 && u.days <= 7);
     if (late.length) add('bad', late.length + ' bayaran lepas tarikh dan belum disahkan', late.map(u => u.name + ' (' + nameD(u.due) + ')').join(', ') + '. Jika sudah dibayar, rekodkan bayaran.', 'utama');
     if (soon.length) add('warn', soon.length + ' bayaran dalam 7 hari', soon.map(u => u.name + ' ' + fmt(u.amount) + ' (' + nameD(u.due) + ')').join(', ') + '.', 'utama');
-    if (!shopee(S).bills.some(b => b.month === m)) add('info', 'Tiada bil Shopee direkod untuk ' + n, 'Semak aplikasi Shopee. Jika ada bil, tambah amaun sebenar di PayLater.', 'paylater');
+    if (billName(S) && !shopee(S).bills.some(b => b.month === m)) add('info', 'Tiada bil ' + billName(S) + ' direkod untuk ' + n, 'Semak aplikasinya. Jika ada bil, tambah amaun sebenar di PayLater.', 'paylater');
     const c = checklist(S, now.slice(0, 7));
     if (now >= moneyDay(now.slice(0, 7)) && c.done < c.total) add('info', 'Hari kewangan: masa urus duit', c.done + ' daripada ' + c.total + ' bil ' + nameM(now.slice(0, 7)) + ' sudah dibayar. Tinggal ' + fmt(c.left) + '.', 'semak');
     const o = { bad: 0, warn: 1, info: 2, ok: 3 };
@@ -279,7 +282,7 @@
     if (t.type === 'laras') return 'Baki hutang';
     if (t.type === 'hutang') return t.extra ? 'Bayaran tambahan' : 'Bayaran bulanan';
     if (t.type === 'pindah') return fund(S, t.ref).name + ' ke ' + fund(S, t.to).name;
-    if (t.ref === 'shopee') return 'Shopee, bil ' + shortM(t.month);
+    if (t.ref === 'shopee') return billName(S) + ', bil ' + shortM(t.month);
     const p = plans(S).find(p => 'p-' + p.id === t.ref); if (p) return p.name + ' ' + t.n + '/' + p.count;
     if (t.ref === 'lain') return 'Lain-lain (luar bajet)';
     const find = L => (L || []).find(i => i.id === t.ref);
@@ -322,7 +325,7 @@
     return L.map(fold).join('\r\n') + '\r\n';
   }
 
-  const HB = { title, TZ, GROUPS, TYPES, OUT, sum, fmt, plain, parseRM, today, isMonth, isDate, dim, addM, diffM, nameM, shortM, nameD, days, dueOf, moneyDay, txns, cash, cmp, salary, itemPaid, itemStatus, shopee, plan, plans, draft, budget, totals, revise, fund, funds, debt, principal, project, projectFrom, summary, annual, years, checklist, upcoming, alerts, validate, dupes, checkBackup, refName, csvTxns, csvMonth, csv, ics };
+  const HB = { title, billName, groupName, TZ, GROUPS, TYPES, OUT, sum, fmt, plain, parseRM, today, isMonth, isDate, dim, addM, diffM, nameM, shortM, nameD, days, dueOf, moneyDay, txns, cash, cmp, salary, itemPaid, itemStatus, shopee, plan, plans, draft, budget, totals, revise, fund, funds, debt, principal, project, projectFrom, summary, annual, years, checklist, upcoming, alerts, validate, dupes, checkBackup, refName, csvTxns, csvMonth, csv, ics };
   root.HB = HB;
   if (typeof module !== 'undefined' && module.exports) module.exports = HB;
 })(typeof window !== 'undefined' ? window : globalThis);
