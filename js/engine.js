@@ -66,15 +66,20 @@
   /* ---------- PayLater ---------- */
   /* Nama PayLater berbil diisi oleh pengguna. Rekod lama (sebelum nama boleh diisi) semuanya bil Shopee. */
   const billName = S => { const s = (S.config.paylater || {}).shopee || {}; return s.name || ((s.bills || []).length ? 'Shopee SPayLater' : ''); };
-  const groupName = (S, g) => { if (g.id === 'shopee') return billName(S) || g.name; const v = g.id === 'ansuran' ? [...new Set(((S.config.paylater || {}).plans || []).map(p => p.provider))] : []; return v.length === 1 ? v[0] : g.name; };
-  function shopee(S) {
-    const bills = [...(((S.config.paylater || {}).shopee || {}).bills || [])].sort((a, b) => a.month < b.month ? -1 : 1).map(b => {
-      const pays = txns(S).filter(t => t.type === 'paylater' && t.ref === 'shopee' && t.month === b.month);
-      const paid = sum(pays, t => t.amount);
-      return { ...b, pays, paid, left: b.amount == null ? null : Math.max(0, b.amount - paid), done: b.amount != null && paid >= b.amount };
+  /* Semua PayLater berbil. Yang pertama disimpan dalam paylater.shopee (rekod lama), yang lain dalam paylater.akaun. */
+  function billAccs(S) {
+    const c = S.config.paylater || {}, n = billName(S);
+    return [...(n ? [{ ...c.shopee, id: 'shopee', name: n }] : []), ...(c.akaun || [])].map(a => {
+      const bills = [...(a.bills || [])].sort((x, y) => x.month < y.month ? -1 : 1).map(b => {
+        const pays = txns(S).filter(t => t.type === 'paylater' && t.ref === a.id && t.month === b.month), paid = sum(pays, t => t.amount);
+        return { ...b, pays, paid, left: b.amount == null ? null : Math.max(0, b.amount - paid), done: b.amount != null && paid >= b.amount };
+      });
+      return { ...a, bills, left: sum(bills, b => b.left || 0), open: bills.filter(b => !b.done).length };
     });
-    return { bills, left: sum(bills, b => b.left || 0), unknown: bills.filter(b => b.amount == null).length };
   }
+  const billAcc = (S, id) => billAccs(S).find(a => a.id === id);
+  const payLaterLeft = S => sum(billAccs(S), a => a.left) + sum(plans(S), p => p.left);
+  const groupName = (S, g) => { const v = g.id === 'shopee' ? billAccs(S).map(a => a.name) : g.id === 'ansuran' ? [...new Set(((S.config.paylater || {}).plans || []).map(p => p.provider))] : []; return v.length === 1 ? v[0] : g.name; };
   function plan(S, p) {
     const list = Array.from({ length: p.count }, (_, i) => {
       const month = addM(p.start, i), pays = txns(S).filter(t => t.type === 'paylater' && t.ref === 'p-' + p.id && t.n === i + 1);
@@ -89,8 +94,7 @@
   /* ---------- bajet ---------- */
   function draft(S, m) {
     const items = ((S.config.templat || {}).items || []).filter(i => i.recurring !== false && (!i.from || i.from <= m) && (!i.until || m <= i.until)).map(i => { const { bills, ...x } = i; return { ...x, ...((bills || {})[m] || {}) }; }); /* bills[m]: amaun/tarikh sebenar untuk satu bulan */
-    const b = shopee(S).bills.find(x => x.month === m);
-    if (b) items.push({ id: 'shopee', group: 'shopee', name: billName(S), amount: b.amount, due: b.due });
+    for (const a of billAccs(S)) { const b = a.bills.find(x => x.month === m); if (b) items.push({ id: a.id, group: 'shopee', name: a.name, amount: b.amount, due: b.due }); }
     for (const p of plans(S)) {
       const k = diffM(p.start, m), base = { id: 'p-' + p.id, group: 'ansuran', name: p.name };
       if (k < 0 || p.complete) continue;
@@ -142,9 +146,11 @@
   /* ---------- hutang ---------- */
   const cmp = (a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : (a.at || '') < (b.at || '') ? -1 : 1;
   const principal = t => t.principal == null ? t.amount : t.principal;
-  function debt(S) {
-    const h = S.config.hutang || { start: 0, regular: 0, extra: 0 };
-    const ev = txns(S).filter(t => t.type === 'hutang' || t.type === 'laras').sort(cmp);
+  /* Hutang pertama ('utama') disimpan terus dalam config.hutang (rekod lama), yang lain dalam hutang.lain. Transaksi tanpa `debt` milik hutang utama. */
+  const debtOf = i => i.debt === true ? 'utama' : i.debt || null;
+  function debt(S, id = 'utama') {
+    const { lain, ...first } = S.config.hutang || {}, h = { name: '', start: 0, regular: 0, extra: 0, ...(id === 'utama' ? first : (lain || []).find(x => x.id === id)), id };
+    const ev = txns(S).filter(t => (t.type === 'hutang' || t.type === 'laras') && (t.debt || 'utama') === id).sort(cmp);
     let bal = h.start, repaid = 0, total = 0; const hist = [], byMonth = {};
     for (const t of ev) {
       const before = bal;
@@ -157,6 +163,8 @@
     }
     return { ...h, balance: bal, repaid, total, fees: total - repaid, hist: hist.reverse(), byMonth, pct: h.start ? Math.max(0, Math.min(100, Math.round((h.start - bal) / h.start * 1000) / 10)) : 0 };
   }
+  const debts = S => ['utama', ...((S.config.hutang || {}).lain || []).map(x => x.id)].map(id => debt(S, id)).filter(d => d.start || d.hist.length);
+  function debtSum(S) { const L = debts(S), start = sum(L, d => d.start), balance = sum(L, d => d.balance); return { list: L, start, balance, repaid: sum(L, d => d.repaid), pct: start ? Math.max(0, Math.min(100, Math.round((start - balance) / start * 1000) / 10)) : 0 }; }
   /* Anggaran: tiada faedah/caj, bayaran sama setiap bulan bermula bulan `from`. */
   function project(balance, pay, from) {
     if (balance <= 0) return { months: 0, end: null };
@@ -164,7 +172,7 @@
     const months = Math.ceil(balance / pay);
     return { months, end: addM(from, months - 1) };
   }
-  const projectFrom = (S, now) => { const m = now.slice(0, 7); return txns(S).some(t => t.type === 'hutang' && !t.extra && t.month === m) ? addM(m, 1) : m; };
+  const projectFrom = (S, now, id = 'utama') => { const m = now.slice(0, 7); return txns(S).some(t => t.type === 'hutang' && !t.extra && (t.debt || 'utama') === id && t.month === m) ? addM(m, 1) : m; };
 
   /* ---------- ringkasan ---------- */
   function summary(S, m) {
@@ -209,7 +217,7 @@
   /* ---------- bayaran akan datang & amaran ---------- */
   function upcoming(S, now) {
     const out = [], cur = now.slice(0, 7), put = (name, amount, due, extra) => out.push({ name, amount, due, days: days(now, due), ...extra });
-    for (const b of shopee(S).bills) if (!b.done && b.amount !== 0 && b.due) put(billName(S) + ', bil ' + shortM(b.month), b.left, b.due, { ref: 'shopee', month: b.month });
+    for (const a of billAccs(S)) for (const b of a.bills) if (!b.done && b.amount !== 0 && b.due) put(a.name + ', bil ' + shortM(b.month), b.left, b.due, { ref: a.id, month: b.month });
     for (const p of plans(S)) for (const x of p.list) if (!x.done && x.due) put(p.name + ' ' + x.n + '/' + p.count, x.left, x.due, { ref: 'p-' + p.id, month: x.month, n: x.n });
     const ms = new Set([...Object.keys(S.months || {}), cur, addM(cur, 1)]);
     for (const m of ms) for (const i of budget(S, m).items) {
@@ -236,7 +244,7 @@
     const U = upcoming(S, now), late = U.filter(u => u.days < 0), soon = U.filter(u => u.days >= 0 && u.days <= 7);
     if (late.length) add('bad', late.length + ' bayaran lepas tarikh dan belum disahkan', late.map(u => u.name + ' (' + nameD(u.due) + ')').join(', ') + '. Jika sudah dibayar, rekodkan bayaran.', 'utama');
     if (soon.length) add('warn', soon.length + ' bayaran dalam 7 hari', soon.map(u => u.name + ' ' + fmt(u.amount) + ' (' + nameD(u.due) + ')').join(', ') + '.', 'utama');
-    if (billName(S) && !shopee(S).bills.some(b => b.month === m)) add('info', 'Tiada bil ' + billName(S) + ' direkod untuk ' + n, 'Semak aplikasinya. Jika ada bil, tambah amaun sebenar di PayLater.', 'paylater');
+    const nb = billAccs(S).filter(a => !a.bills.some(b => b.month === m)).map(a => a.name); if (nb.length) add('info', 'Tiada bil ' + nb.join(', ') + ' direkod untuk ' + n, 'Semak aplikasinya. Jika ada bil, tambah amaun sebenar di PayLater.', 'paylater');
     const c = checklist(S, now.slice(0, 7));
     if (now >= moneyDay(now.slice(0, 7)) && c.done < c.total) add('info', 'Hari kewangan: masa urus duit', c.done + ' daripada ' + c.total + ' bil ' + nameM(now.slice(0, 7)) + ' sudah dibayar. Tinggal ' + fmt(c.left) + '.', 'semak');
     const o = { bad: 0, warn: 1, info: 2, ok: 3 };
@@ -255,7 +263,7 @@
     if (t.type === 'pindah' && (!t.to || t.to === t.ref)) E.push('Pilih dua tabung yang berbeza.');
     if (t.type === 'hutang') {
       if (!Number.isInteger(principal(t)) || principal(t) < 0 || principal(t) > t.amount) E.push('Bahagian prinsipal mesti antara RM0.00 dan jumlah bayaran.');
-      else { const rest = { ...S, txns: { ...S.txns } }; delete rest.txns[t.id]; const b = debt(rest).balance; if (principal(t) > b) E.push('Prinsipal melebihi baki hutang ' + fmt(b) + '.'); }
+      else { const rest = { ...S, txns: { ...S.txns } }; delete rest.txns[t.id]; const b = debt(rest, t.debt).balance; if (principal(t) > b) E.push('Prinsipal melebihi baki hutang ' + fmt(b) + '.'); }
     }
     const from = t.type === 'keluar' || t.type === 'pindah' ? t.ref : OUT.includes(t.type) && !cash(t) ? t.source : null;
     if (from && t.amount > 0) {
@@ -264,7 +272,7 @@
     }
     return E;
   }
-  const dupes = (S, t) => txns(S).filter(x => x.id !== t.id && x.type === t.type && x.date === t.date && x.amount === t.amount && (x.ref || '') === (t.ref || '') && (x.n || 0) === (t.n || 0));
+  const dupes = (S, t) => txns(S).filter(x => x.id !== t.id && x.type === t.type && x.date === t.date && x.amount === t.amount && (x.ref || '') === (t.ref || '') && (x.n || 0) === (t.n || 0) && (x.debt || '') === (t.debt || ''));
   function checkBackup(o) {
     if (!o || typeof o !== 'object' || o.app !== 'hadzrin-budget') return 'Fail ini bukan sandaran Hadzrin Budget.';
     if (o.version !== 1) return 'Versi sandaran tidak disokong.';
@@ -279,10 +287,11 @@
   /* ---------- label, CSV, kalendar ---------- */
   function refName(S, t) {
     if (t.type === 'masuk') return t.cat || 'Lain-lain';
-    if (t.type === 'laras') return 'Baki hutang';
-    if (t.type === 'hutang') return t.extra ? 'Bayaran tambahan' : 'Bayaran bulanan';
+    const of = ['laras', 'hutang'].includes(t.type) && debts(S).length > 1 ? ', ' + debt(S, t.debt).name : '';
+    if (t.type === 'laras') return 'Baki hutang' + of;
+    if (t.type === 'hutang') return (t.extra ? 'Bayaran tambahan' : 'Bayaran bulanan') + of;
     if (t.type === 'pindah') return fund(S, t.ref).name + ' ke ' + fund(S, t.to).name;
-    if (t.ref === 'shopee') return billName(S) + ', bil ' + shortM(t.month);
+    const ac = t.type === 'paylater' && billAcc(S, t.ref); if (ac) return ac.name + ', bil ' + shortM(t.month);
     const p = plans(S).find(p => 'p-' + p.id === t.ref); if (p) return p.name + ' ' + t.n + '/' + p.count;
     if (t.ref === 'lain') return 'Lain-lain (luar bajet)';
     const find = L => (L || []).find(i => i.id === t.ref);
@@ -325,7 +334,7 @@
     return L.map(fold).join('\r\n') + '\r\n';
   }
 
-  const HB = { title, billName, groupName, TZ, GROUPS, TYPES, OUT, sum, fmt, plain, parseRM, today, isMonth, isDate, dim, addM, diffM, nameM, shortM, nameD, days, dueOf, moneyDay, txns, cash, cmp, salary, itemPaid, itemStatus, shopee, plan, plans, draft, budget, totals, revise, fund, funds, debt, principal, project, projectFrom, summary, annual, years, checklist, upcoming, alerts, validate, dupes, checkBackup, refName, csvTxns, csvMonth, csv, ics };
+  const HB = { title, billName, groupName, TZ, GROUPS, TYPES, OUT, sum, fmt, plain, parseRM, today, isMonth, isDate, dim, addM, diffM, nameM, shortM, nameD, days, dueOf, moneyDay, txns, cash, cmp, salary, itemPaid, itemStatus, billAccs, billAcc, payLaterLeft, debtOf, debts, debtSum, plan, plans, draft, budget, totals, revise, fund, funds, debt, principal, project, projectFrom, summary, annual, years, checklist, upcoming, alerts, validate, dupes, checkBackup, refName, csvTxns, csvMonth, csv, ics };
   root.HB = HB;
   if (typeof module !== 'undefined' && module.exports) module.exports = HB;
 })(typeof window !== 'undefined' ? window : globalThis);

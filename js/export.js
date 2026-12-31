@@ -45,8 +45,7 @@
     P.row(['Baki tunai', f(s.cash)], X, true); P.row(['Baki bajet', f(s.left)], X, true);
     P.head('Bajet lawan sebenar'); s.groups.filter(g => g.items.length).forEach(g => P.bar(g.name, g.pct, f(g.used) + ' / ' + f(g.plan)));
     s.groups.filter(g => g.items.length).forEach(g => { P.head(g.name); P.row(['Perkara', 'Bajet', 'Sebenar', 'Baki'], X4, true); g.items.forEach(i => { const st = H.itemStatus(S, m, i); P.row([i.name, f(i.amount), f(st.paid), f(st.left)], X4); }); P.row(['Jumlah', f(g.plan), f(g.used), f(g.plan - g.used)], X4, true); });
-    const d = H.debt(S);
-    P.head('Kedudukan semasa'); P.row(['Baki hutang ' + (d.name || ''), f(d.balance)], X); P.row(['Baki PayLater diketahui', f(H.shopee(S).left + H.sum(H.plans(S), p => p.left))], X); H.funds(S).forEach(x => P.row([x.name, f(x.balance)], X));
+    P.head('Kedudukan semasa'); H.debts(S).forEach(d => P.row(['Baki hutang ' + d.name, f(d.balance)], X)); P.row(['Baki PayLater diketahui', f(H.payLaterLeft(S))], X); H.funds(S).forEach(x => P.row([x.name, f(x.balance)], X));
     P.note('Bajet ialah rancangan. Sebenar dikira hanya daripada transaksi yang direkod. Kedudukan semasa ialah baki pada tarikh laporan dijana, ' + H.nameD(H.today()) + '.');
     return P.out();
   }

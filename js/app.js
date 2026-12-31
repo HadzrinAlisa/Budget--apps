@@ -62,7 +62,7 @@
 
   /* ---------- borang transaksi ---------- */
   const METHOD = ['', 'Pindahan bank', 'DuitNow QR', 'Kad debit', 'Autodebit', 'Tunai', 'E-dompet', 'Lain-lain'];
-  const insts = (v) => [...H.shopee(S).bills.filter(b => !b.done || v === 'shopee|' + b.month).map(b => ['shopee|' + b.month, H.billName(S) + ', bil ' + H.shortM(b.month) + (b.amount == null ? '' : ', ' + f(b.left)), b.left, b.month]),
+  const insts = (v) => [...H.billAccs(S).flatMap(a => a.bills.filter(b => !b.done || v === a.id + '|' + b.month).map(b => [a.id + '|' + b.month, a.name + ', bil ' + H.shortM(b.month) + (b.amount == null ? '' : ', ' + f(b.left)), b.left, b.month])),
     ...H.plans(S).flatMap(p => p.list.filter(x => !x.done || v === 'p-' + p.id + '|' + x.n).map(x => ['p-' + p.id + '|' + x.n, p.name + ' ' + x.n + '/' + p.count + ' (' + H.shortM(x.month) + '), ' + f(x.left), x.left, x.month]))];
   function txBody(v) {
     const t = v.type, B = H.budget(S, H.isMonth(v.month || '') ? v.month : m).items, F = H.funds(S).map(x => [x.id, x.name + ', ' + f(x.balance)]), list = L => [['', 'Pilih'], ...L]; let o = '';
@@ -71,6 +71,7 @@
     if (t === 'belanja') o += fld('Kategori', sel('ref', list([...B.filter(i => i.group === 'harian').map(i => [i.id, i.name]), ['lain', 'Lain-lain (luar bajet)']]), v.ref));
     if (t === 'bil') o += fld('Komitmen', sel('ref', list(B.filter(i => i.group === 'tetap' && !i.debt).map(i => [i.id, i.name + ', ' + f(i.amount)])), v.ref));
     if (t === 'paylater') o += fld('Ansuran', sel('inst', list(insts(v.inst)), v.inst));
+    if (t === 'hutang') { const D = H.debts(S); if (!D.length) return o + '<p class="mute" style="margin-top:12px">Belum ada hutang direkod. Tambah hutang dalam modul Hutang dahulu.</p>'; o += fld('Hutang', sel('debt', D.map(d => [d.id, d.name + ', baki ' + f(d.balance)]), v.debt)); }
     if (t === 'simpan' || t === 'keluar') o += fld('Tabung', sel('ref', list(F), v.ref));
     if (t === 'pindah') o += '<div class="two">' + fld('Daripada', sel('ref', list(F), v.ref)) + fld('Kepada', sel('to', list(F), v.to)) + '</div>';
     o += fld(t === 'hutang' ? 'Jumlah bayaran (RM)' : 'Amaun (RM)', money('amount', v.amount));
@@ -84,18 +85,19 @@
   function txForm(init, check) {
     const old = init && init.id ? S.txns[init.id] : null, now = H.today();
     const v = { type: 'belanja', date: now, month: m, source: 'tunai', cat: 'Gaji', ...init };
-    if (v.type === 'paylater' && v.ref) v.inst = v.ref === 'shopee' ? 'shopee|' + v.month : v.ref + '|' + v.n;
+    if (v.type === 'paylater' && v.ref) v.inst = H.billAcc(S, v.ref) ? v.ref + '|' + v.month : v.ref + '|' + v.n;
     if (v.type === 'paylater' && v.amount == null) { const h = insts(v.inst).find(x => x[0] === v.inst); if (h && h[2] != null) v.amount = h[2]; }
     const send = async x => {
+      if (x.type === 'hutang' && !x.debt) throw new Error('Tambah hutang dalam modul Hutang dahulu.');
       const t = { id: old ? old.id : uid('t'), at: old ? old.at : iso(), type: x.type, date: x.date, month: x.month, amount: rm(x.amount, 'Amaun'), desc: x.desc.trim(), method: x.method, notes: x.notes.trim() };
       if (H.OUT.includes(t.type)) t.source = x.source;
       if (t.type === 'masuk') t.cat = x.cat;
       if (['belanja', 'bil', 'simpan', 'keluar', 'pindah'].includes(t.type)) t.ref = x.ref;
       if (t.type === 'pindah') t.to = x.to;
-      if (t.type === 'hutang') { t.extra = x.extra; const di = (S.config.templat.items.find(i => i.debt) || {}).id || 'rpd'; if (!t.extra) t.ref = di; if (x.principal !== '') t.principal = rm(x.principal, 'Prinsipal'); }
+      if (t.type === 'hutang') { t.extra = x.extra; if (x.debt !== 'utama') t.debt = x.debt; const di = [...H.budget(S, x.month).items, ...S.config.templat.items].find(i => H.debtOf(i) === x.debt); if (!t.extra) { if (di) t.ref = di.id; else if (old && old.ref && (old.debt || 'utama') === x.debt) t.ref = old.ref; } if (x.principal !== '') t.principal = rm(x.principal, 'Prinsipal'); }
       if (t.type === 'paylater') {
         const h = insts(x.inst).find(i => i[0] === x.inst); if (!h) throw new Error('Pilih ansuran yang dibayar.');
-        const [ref, n] = x.inst.split('|'); t.ref = ref; t.month = h[3]; if (ref !== 'shopee') { t.n = +n; const p = H.plans(S).find(p => 'p-' + p.id === ref); if (init.arrears || v.month > p.end) t.month = v.month; }
+        const [ref, n] = x.inst.split('|'); t.ref = ref; t.month = h[3]; if (!H.billAcc(S, ref)) { t.n = +n; const p = H.plans(S).find(p => 'p-' + p.id === ref); if (init.arrears || v.month > p.end) t.month = v.month; }
       }
       if (t.ref) t.label = H.refName(S, t);
       const E = H.validate(S, t); if (E.length) throw new Error(E.join(' '));
@@ -119,6 +121,7 @@
       if (e.target.name === 'type') Object.assign(v, x, { ref: '', inst: '', to: '' });
       else if (e.target.name === 'inst') { const h = insts(x.inst).find(i => i[0] === x.inst); Object.assign(v, x); if (h && h[2] != null) v.amount = h[2]; }
       else if (e.target.name === 'ref' && x.type === 'bil' && !x.amount) { const i = H.budget(S, x.month).items.find(i => i.id === x.ref); Object.assign(v, x); if (i) v.amount = i.amount; }
+      else if (e.target.name === 'debt') { Object.assign(v, x); if (!old) { const i = H.budget(S, x.month).items.find(i => H.debtOf(i) === x.debt); v.amount = (i && i.amount) || H.debt(S, x.debt).regular || ''; } }
       else { Object.assign(v, x); return; }
       const file = $('#fb [type=file]'), F = file && file.files; $('#fb').innerHTML = txBody(v); if (F && F.length) $('#fb [type=file]').files = F;
       const again = document.getElementById(e.target.id); if (again) again.focus();
@@ -127,13 +130,15 @@
   /* Borang bayaran untuk satu item bajet. */
   function payFor(ref, month, n, check) {
     const it = H.budget(S, month).items.find(i => i.id === ref) || {}, left = it.id ? Math.max(0, H.itemStatus(S, month, it).left) : null, b = { month, ref, amount: left || it.amount };
-    if (ref === 'shopee') return txForm({ type: 'paylater', month, ref }, check);
+    if (H.billAcc(S, ref)) return txForm({ type: 'paylater', month, ref }, check);
     if (ref.startsWith('p-')) { const p = H.plans(S).find(p => 'p-' + p.id === ref), x = n ? p.list[n - 1] : p.list.find(x => x.month === month && !x.done) || p.list.find(x => !x.done); if (!x) return toast('Semua ansuran sudah dibayar.'); return txForm({ type: 'paylater', ref, n: x.n, month, arrears: it.arrears }, check); }
     if (it.group === 'tabung') return txForm({ type: 'simpan', ...b }, check);
-    if (it.debt) return txForm({ type: 'hutang', ...b }, check);
+    if (it.debt) return txForm({ type: 'hutang', debt: H.debtOf(it), ...b }, check);
     if (it.group === 'harian') return txForm({ type: 'belanja', month, ref });
     txForm({ type: 'bil', ...b, method: it.method }, check);
   }
+  /* Rekod PayLater berbil yang boleh diubah dalam config.paylater. */
+  const acc = (c, id) => id === 'shopee' ? c.shopee : (c.akaun || []).find(a => a.id === id);
   function setCheck(month, id, done) { const d = clone(S.checks[month] || { items: {} }); d.items[id] = { done, at: iso() }; return put('checks', month, d); }
   /* Padam bayaran dan tanda manual bil itu, supaya bil tidak kekal 'dibayar' tanpa rekod. */
   async function dropTx(t) { await del('txns', t.id); if (t.ref && (((S.checks[t.month] || {}).items || {})[t.ref] || {}).done) await setCheck(t.month, t.ref, false); }
@@ -170,7 +175,7 @@
       sheet('Luluskan bajet ' + H.nameM(m), '<div class="figs" style="grid-template-columns:repeat(2,1fr);margin-top:14px"><div><small>Pendapatan</small><b>' + f(D.income) + '</b></div><div><small>Jumlah bajet</small><b id="ap-t"></b></div></div><p id="ap-d" style="margin-top:12px" aria-live="polite"></p><p class="mute" style="margin-top:8px">Laras amaun mengikut gaji bulan ini jika perlu. Perubahan di sini untuk ' + H.nameM(m) + ' sahaja. Bil PayLater diubah dalam modul PayLater.</p><ul class="rows" style="margin-top:10px">' + D.items.map(i => '<li>' + (bill(i) ? '<div class="row"><span>' + esc(i.name) + '</span><span class="amt">' + f(i.amount) + '</span></div>' : '<label class="row ed"><span>' + esc(i.name) + (i.amount == null ? '<small>Isi amaun sebenar</small>' : '') + '</span>' + money('a-' + i.id, i.amount) + '</label>') + '</li>').join('') + '</ul>', 'Luluskan', async v => {
         const r = clone(D); delete r.draft; for (const i of r.items) if (!bill(i)) i.amount = rm(v['a-' + i.id], i.name);
         const t = H.totals(r); if (t.diff < 0 && !await ask('Luluskan dengan kekurangan?', '<p>Bajet ' + f(t.total) + ' melebihi pendapatan ' + f(t.income) + ' sebanyak <b>' + f(-t.diff) + '</b>.</p>', 'Luluskan juga')) return false;
-        const sh = r.items.find(i => i.id === 'shopee'); if (sh && !bill(D.items.find(i => i.id === 'shopee'))) await conf('paylater', d => { d.shopee.bills.find(b => b.month === m).amount = sh.amount; });
+        const nb = r.items.filter(i => i.group === 'shopee' && !bill(D.items.find(x => x.id === i.id))); if (nb.length) await conf('paylater', d => nb.forEach(i => { acc(d, i.id).bills.find(b => b.month === m).amount = i.amount; }));
         await put('months', m, { ...r, approvedAt: iso(), revisions: [] }); toast('Bajet ' + H.nameM(m) + ' diluluskan.');
       });
       const up = () => { const v = vals(), r = clone(D); r.items.forEach(i => { if (!bill(i)) i.amount = H.parseRM(v['a-' + i.id]); }); const t = H.totals(r); $('#ap-t').textContent = f(t.total); $('#ap-d').innerHTML = t.diff < 0 ? tag('Kurang ' + f(-t.diff), 'bad') : t.diff ? tag('Lebihan ' + f(t.diff) + ' belum diagihkan', 'ok') : tag('Seimbang', 'ok'); };
@@ -181,17 +186,17 @@
       const b = H.budget(S, m), dr = !!b.draft, inTp = i => S.config.templat.items.some(x => x.id === i.id), tet = i => i.group === 'tetap', plan = i => i.group === 'ansuran';
       const row = i => plan(i) ? '<li><div class="row"><span>' + esc(i.name) + '<small>Ubah dalam PayLater, Tetapan pelan</small></span><span class="amt">' + f(i.amount) + '</span></div></li>'
         : '<li><div class="row adj' + (tet(i) ? ' d' : '') + '"><span>' + esc(i.name) + (i.due ? '<small>Bil ini akhir ' + esc(H.nameD(i.due)) + '</small>' : '') + '</span>' + (tet(i) ? inp('d-' + i.id, i.dueDay, 'inputmode="numeric" placeholder="Hari" aria-label="Hari akhir bayaran ' + esc(i.name) + '"') : '') + inp('a-' + i.id, H.plain(i.amount), 'inputmode="decimal" placeholder="0.00" autocomplete="off" aria-label="Amaun ' + esc(i.name) + '"') + '</div></li>';
-      sheet('Laras bajet ' + H.nameM(m), '<div class="live"><div><small>Bajet</small><b id="aj-t"></b></div><div id="aj-d" aria-live="polite"></div></div>' + fld('Guna untuk', sel('scope', [['satu', H.nameM(m) + ' sahaja'], ['terus', H.nameM(m) + ' dan bulan akan datang']], 'satu'), H.billName(S) ? 'Bil ' + H.billName(S) + ' sentiasa untuk bulan ini sahaja.' : '') +
+      sheet('Laras bajet ' + H.nameM(m), '<div class="live"><div><small>Bajet</small><b id="aj-t"></b></div><div id="aj-d" aria-live="polite"></div></div>' + fld('Guna untuk', sel('scope', [['satu', H.nameM(m) + ' sahaja'], ['terus', H.nameM(m) + ' dan bulan akan datang']], 'satu'), H.billAccs(S).length ? 'Bil PayLater sentiasa untuk bulan ini sahaja.' : '') +
         H.GROUPS.map(g => { const L = b.items.filter(i => i.group === g.id); return L.length ? '<div class="head" style="margin-top:20px"><h3>' + esc(H.groupName(S, g)) + '</h3>' + (g.id === 'tetap' ? '<small>Hari akhir, amaun RM</small>' : '<small>RM</small>') + '</div><ul class="rows">' + L.map(row).join('') + '</ul>' : ''; }).join(''), 'Semak perubahan', async v => {
           const C = []; for (const i of b.items) { if (plan(i)) continue; const n = {}, a = v['a-' + i.id].trim() === '' && i.amount == null ? null : rm(v['a-' + i.id], i.name); if (a !== i.amount) n.amount = a; if (tet(i)) { const d = day(v['d-' + i.id].trim()); if (d !== (i.dueDay || null)) n.dueDay = d; } if (Object.keys(n).length) C.push({ i, n }); }
           if (!C.length) throw new Error('Tiada perubahan dibuat.');
           const all = v.scope === 'terus', nx = clone(b); C.forEach(({ i, n }) => Object.assign(nx.items.find(x => x.id === i.id), n));
           const say = ({ i, n }) => i.name + ('amount' in n ? ' ' + f(i.amount) + ' menjadi ' + f(n.amount) : '') + ('dueDay' in n ? (n.dueDay ? ', akhir ' + n.dueDay + ' hb' : ', tanpa hari akhir') : '');
           if (!await ask('Sahkan ' + C.length + ' perubahan', '<ul class="rows">' + C.map(c => '<li style="padding:8px 0">' + esc(say(c)) + '</li>').join('') + '</ul><p style="margin-top:8px">Untuk ' + H.nameM(m) + (all ? ' dan bulan akan datang' : ' sahaja') + (m < H.today().slice(0, 7) ? '. Ini bulan yang sudah lepas' : '') + '.</p>' + effect(H.totals(b), H.totals(nx)), 'Sahkan')) return false;
-          const sh = C.find(c => c.i.id === 'shopee'), T = C.filter(c => c !== sh && inTp(c.i));
-          if (sh) await conf('paylater', c => { const e = c.shopee.bills.find(x => x.month === m); if (e) { e.history = [...(e.history || []), { amount: e.amount, at: iso() }]; e.amount = sh.n.amount; } });
+          const isB = c => c.i.group === 'shopee', B = C.filter(isB), T = C.filter(c => !isB(c) && inTp(c.i));
+          if (B.length) await conf('paylater', c => B.forEach(({ i, n }) => { const a = acc(c, i.id), e = a && a.bills.find(x => x.month === m); if (e) { e.history = [...(e.history || []), { amount: e.amount, at: iso() }]; e.amount = n.amount; } }));
           if (T.length && (all || dr)) await conf('templat', c => T.forEach(({ i, n }) => { const x = c.items.find(y => y.id === i.id), own = (x.bills || {})[m]; if (all) Object.assign(x, n); if (dr && (!all || own)) x.bills = { ...x.bills, [m]: { ...own, ...n } }; }));
-          if (!dr) for (const k of all ? Object.keys(S.months).filter(k => k >= m) : [m]) { const D = C.filter(c => (k === m || c !== sh) && S.months[k].items.some(x => x.id === c.i.id)); if (D.length) await put('months', k, H.revise(S.months[k], r => D.forEach(({ i, n }) => Object.assign(r.items.find(x => x.id === i.id), n)), D.map(say).join('; '), iso())); }
+          if (!dr) for (const k of all ? Object.keys(S.months).filter(k => k >= m) : [m]) { const D = C.filter(c => (k === m || !isB(c)) && S.months[k].items.some(x => x.id === c.i.id)); if (D.length) await put('months', k, H.revise(S.months[k], r => D.forEach(({ i, n }) => Object.assign(r.items.find(x => x.id === i.id), n)), D.map(say).join('; '), iso())); }
           toast('Bajet ' + H.nameM(m) + ' dilaras.');
         });
       const up = () => { const v = vals(), r = clone(b); r.items.forEach(i => { if (!plan(i)) i.amount = H.parseRM(v['a-' + i.id]); }); const t = H.totals(r); $('#aj-t').textContent = f(t.total); $('#aj-d').innerHTML = t.diff == null ? tag('Gaji belum diisi', 'warn') : t.diff < 0 ? tag('Kurang ' + f(-t.diff), 'bad') : t.diff ? tag('Lebihan ' + f(t.diff), 'ok') : tag('Seimbang', 'ok'); };
@@ -199,7 +204,7 @@
     },
     item(d) {
       const rec = H.budget(S, m), it = rec.items.find(i => i.id === d.id); if (!it) return;
-      if (it.group === 'shopee') return A.bill({ month: m }); if (it.group === 'ansuran') { const p = H.plans(S).find(p => 'p-' + p.id === it.id), x = p.list.find(x => x.month === m) || p.list.find(x => !x.done); return x && A.inst({ ref: it.id, n: x.n, month: m }); }
+      if (it.group === 'shopee') return A.bill({ acc: it.id, month: m }); if (it.group === 'ansuran') { const p = H.plans(S).find(p => 'p-' + p.id === it.id), x = p.list.find(x => x.month === m) || p.list.find(x => !x.done); return x && A.inst({ ref: it.id, n: x.n, month: m }); }
       const st = H.itemStatus(S, m, it), dr = rec.draft, tp = S.config.templat.items.find(i => i.id === it.id), H2 = H.txns(S).filter(t => t.ref === it.id), tet = it.group === 'tetap';
       sheet(it.name, '<div class="figs" style="grid-template-columns:repeat(3,1fr);margin-top:14px"><div><small>Bajet</small><b style="font-size:18px">' + f(it.amount) + '</b></div><div><small>Sebenar</small><b style="font-size:18px">' + f(st.paid) + '</b></div><div><small>Baki</small><b style="font-size:18px">' + f(st.left) + '</b></div></div>' + bar(st.pct, st.left < 0 ? 'over' : '') + '<div class="btns" style="position:static;margin-top:12px">' + btn(it.group === 'harian' ? 'Rekod belanja' : it.group === 'tabung' ? 'Rekod simpanan' : 'Rekod bayaran', 'pay', { ref: it.id, month: m }, 'go') + '</div><h3 style="margin-top:20px">Ubah perkara</h3>' +
         fld('Nama', inp('name', it.name, 'maxlength="60"')) + '<div class="two">' + fld('Amaun (RM)', money('amount', it.amount)) + (tet ? fld('Hari akhir biasa', inp('dueDay', it.dueDay, 'inputmode="numeric" placeholder="1 hingga 31"')) : '') + '</div>' + (tet ? fld('Tarikh akhir bil ' + H.nameM(m), inp('due', it.due, 'type="date"'), 'Ikut bil sebenar bulan ini. Kosongkan untuk guna hari akhir bayaran biasa.') : '') + (tet ? fld('Kaedah bayaran', sel('method', [...new Set([...METHOD, it.method || ''])].map(x => [x, x || 'Tidak dinyatakan']), it.method)) : '') + fld('Nota', inp('notes', it.notes, 'maxlength="300"')) +
@@ -221,25 +226,36 @@
     async 'item-del'(d) {
       const b = H.budget(S, m), it = b.items.find(i => i.id === d.id), n = clone(b); n.items = n.items.filter(i => i.id !== it.id);
       if (H.itemPaid(S, m, it.id)) throw new Error('Sudah ada bayaran bulan ini, jadi ' + it.name + ' tidak boleh dibuang daripada ' + H.nameM(m) + '.');
-      if (it.debt && H.debt(S).balance > 0) throw new Error('Hutang masih berbaki. Komitmen ini kekal sehingga hutang selesai.');
+      if (it.debt && H.debt(S, H.debtOf(it)).balance > 0) throw new Error('Hutang masih berbaki. Komitmen ini kekal sehingga hutang selesai.');
       if (!await ask('Buang ' + it.name + '?', '<p>Dibuang daripada ' + H.nameM(m) + ' dan bulan akan datang. Bulan lepas dan sejarah bayaran kekal.</p>' + effect(H.totals(b), H.totals(n)), 'Buang', 1)) return;
       await conf('templat', c => { c.items = c.items.filter(i => i.id !== it.id); });
       if (S.months[m]) await put('months', m, H.revise(S.months[m], r => { r.items = r.items.filter(i => i.id !== it.id); }, 'Buang ' + it.name + ' ' + f(it.amount), iso()));
       $('#sheet').close(); toast(it.name + ' dibuang.');
     },
 
-    'bill-new'() { const L = H.shopee(S).bills, nx = L.length ? H.addM(L[L.length - 1].month, 1) : m; A.bill({ month: nx, fresh: 1 }); },
+    'bill-new'(d) { const a = d.acc && H.billAcc(S, d.acc), L = a ? a.bills : []; A.bill({ acc: a ? a.id : '', month: L.length ? H.addM(L[L.length - 1].month, 1) : m }); },
     bill(d) {
-      const b = H.shopee(S).bills.find(x => x.month === d.month), nw = !b, x = b || { month: d.month, due: H.addM(d.month, 1) + '-01', amount: null, pays: [] };
-      const bn = H.billName(S);
-      sheet(nw ? 'Tambah bil PayLater' : 'Bil ' + bn + ', ' + H.nameM(x.month), fld('Nama PayLater', inp('name', bn, 'maxlength="30" autocomplete="off" placeholder="Taip nama PayLater anda"')) + (nw ? fld('Bulan bil', inp('month', x.month, 'type="month" placeholder="2027-05"')) : b.done ? '<p style="margin-top:12px">' + tag('Dibayar', 'ok') + '</p>' : '<div class="btns" style="position:static;margin-top:14px">' + btn('Rekod bayaran', 'pay', { ref: 'shopee', month: x.month }, 'go') + '</div>') +
+      const a = d.acc ? H.billAcc(S, d.acc) : null, b = a && a.bills.find(x => x.month === d.month), nw = !b, x = b || { month: d.month, due: H.addM(d.month, 1) + '-01', amount: null, pays: [] }, id = a ? a.id : H.billName(S) ? 'b-' + uid('a') : 'shopee';
+      sheet(!a ? 'Tambah PayLater' : nw ? 'Tambah bil ' + a.name : 'Bil ' + a.name + ', ' + H.nameM(x.month), fld('Nama PayLater', inp('name', a ? a.name : '', 'maxlength="30" autocomplete="off" placeholder="Taip nama PayLater anda"')) + (nw ? fld('Bulan bil', inp('month', x.month, 'type="month" placeholder="2027-05"')) : b.done ? '<p style="margin-top:12px">' + tag('Dibayar', 'ok') + '</p>' : '<div class="btns" style="position:static;margin-top:14px">' + btn('Rekod bayaran', 'pay', { ref: id, month: x.month }, 'go') + '</div>') +
         fld('Amaun bil sebenar (RM)', money('amount', x.amount), 'Kosongkan jika belum diketahui.') + fld('Tarikh akhir bayaran', inp('due', x.due, 'type="date"')) + (nw ? '' : '<h3 style="margin-top:22px">Sejarah bayaran</h3>' + pays([...x.pays])), 'Simpan bil', async v => {
-          const nm = v.name.trim(); if (!nm) throw new Error('Nama PayLater diperlukan.'); const mo = nw ? v.month : x.month; if (!H.isMonth(mo)) throw new Error('Bulan tidak sah.'); if (!H.isDate(v.due)) throw new Error('Tarikh akhir tidak sah.'); if (nw && H.shopee(S).bills.some(b => b.month === mo)) throw new Error('Bil bulan itu sudah ada.');
-          const a = v.amount.trim() === '' ? null : rm(v.amount, 'Amaun'), rec = S.months[mo] && H.budget(S, mo); let upd = false;
-          if (rec && a != null) { const i = rec.items.find(i => i.id === 'shopee'); if (!i || i.amount !== a || i.due !== v.due) { const n = clone(rec), j = n.items.find(i => i.id === 'shopee'); if (j) j.amount = a; else n.items.push({ id: 'shopee', group: 'shopee', name: nm, amount: a, due: v.due }); if (!await ask('Kemas kini bajet ' + H.nameM(mo) + '?', '<p>Bil ' + esc(nm) + ' ' + (i ? f(i.amount) + ' menjadi ' : 'baharu ') + f(a) + '.</p>' + effect(H.totals(rec), H.totals(n)), 'Kemas kini')) return false; upd = true; } }
-          await conf('paylater', c => { c.shopee = c.shopee || { bills: [] }; c.shopee.name = nm; const e = c.shopee.bills.find(b => b.month === mo); if (e) { if (e.amount !== a) e.history = [...(e.history || []), { amount: e.amount, at: iso() }]; e.amount = a; e.due = v.due; } else c.shopee.bills.push({ month: mo, due: v.due, amount: a }); });
-          if (upd) await put('months', mo, H.revise(rec, r => { const i = r.items.find(i => i.id === 'shopee'); if (i) { i.amount = a; i.due = v.due; } else r.items.push({ id: 'shopee', group: 'shopee', name: nm, amount: a, due: v.due }); }, 'Bil ' + nm + ' ' + f(a), iso())); toast('Bil ' + nm + ' disimpan.');
-        });
+          const nm = v.name.trim(); if (!nm) throw new Error('Nama PayLater diperlukan.'); if (H.billAccs(S).some(y => y.id !== id && y.name.toLowerCase() === nm.toLowerCase())) throw new Error('Nama PayLater itu sudah ada. Tambah bil di bawah nama itu.');
+          const mo = nw ? v.month : x.month; if (!H.isMonth(mo)) throw new Error('Bulan tidak sah.'); if (!H.isDate(v.due)) throw new Error('Tarikh akhir tidak sah.'); if (nw && a && a.bills.some(b => b.month === mo)) throw new Error('Bil bulan itu sudah ada.');
+          const am = v.amount.trim() === '' ? null : rm(v.amount, 'Amaun'), rec = S.months[mo] && H.budget(S, mo), own = r => r.items.find(i => i.id === id), set = r => { const i = own(r); if (i) { i.amount = am; i.due = v.due; i.name = nm; } else r.items.push({ id, group: 'shopee', name: nm, amount: am, due: v.due }); }; let upd = false;
+          if (rec && am != null) { const i = own(rec); if (!i || i.amount !== am || i.due !== v.due) { const n = clone(rec); set(n); if (!await ask('Kemas kini bajet ' + H.nameM(mo) + '?', '<p>Bil ' + esc(nm) + ' ' + (i ? f(i.amount) + ' menjadi ' : 'baharu ') + f(am) + '.</p>' + effect(H.totals(rec), H.totals(n)), 'Kemas kini')) return false; upd = true; } }
+          await conf('paylater', c => {
+            if (id === 'shopee') c.shopee = { ...c.shopee, bills: (c.shopee || {}).bills || [] }; else if (!acc(c, id)) c.akaun = [...(c.akaun || []), { id, bills: [] }];
+            const o = acc(c, id), e = o.bills.find(b => b.month === mo); o.name = nm; if (e) { if (e.amount !== am) e.history = [...(e.history || []), { amount: e.amount, at: iso() }]; e.amount = am; e.due = v.due; } else o.bills.push({ month: mo, due: v.due, amount: am });
+          });
+          if (upd) await put('months', mo, H.revise(rec, set, 'Bil ' + nm + ' ' + f(am), iso())); toast('Bil ' + nm + ' disimpan.');
+        }, b && !b.pays.length ? btn('Buang', 'bill-del', { acc: id, month: x.month }, 'bad') : '');
+    },
+    async 'bill-del'(d) {
+      const a = H.billAcc(S, d.acc), b = a.bills.find(x => x.month === d.month), last = a.bills.length === 1; if (b.pays.length) throw new Error('Bil ini sudah ada bayaran.');
+      if (!await ask('Buang bil ' + a.name + '?', '<p>Bil ' + H.nameM(b.month) + ', ' + f(b.amount) + '.' + (last ? ' Ini bil terakhir, jadi ' + esc(a.name) + ' turut dibuang daripada senarai PayLater.' : '') + '</p>', 'Buang', 1)) return;
+      const rec = S.months[b.month]; if (rec && rec.items.some(i => i.id === a.id)) await put('months', b.month, H.revise(rec, r => { r.items = r.items.filter(i => i.id !== a.id); }, 'Buang bil ' + a.name + ' ' + f(b.amount), iso()));
+      const used = H.txns(S).some(t => t.ref === a.id);
+      await conf('paylater', c => { const o = acc(c, a.id); o.bills = o.bills.filter(x => x.month !== b.month); if (last && !used) { if (a.id === 'shopee') c.shopee = { bills: [] }; else c.akaun = c.akaun.filter(x => x.id !== a.id); } });
+      $('#sheet').close(); toast('Bil dibuang.');
     },
     inst(d) { const p = H.plans(S).find(p => 'p-' + p.id === d.ref), x = p.list[d.n - 1]; sheet(p.name + ', ansuran ' + x.n + '/' + p.count, '<div class="figs" style="grid-template-columns:repeat(2,1fr);margin-top:14px"><div><small>' + H.nameM(x.month) + '</small><b>' + f(x.amount) + '</b></div><div><small>Baki ansuran</small><b>' + f(x.left) + '</b></div></div>' + (x.done ? '<p style="margin-top:12px">' + tag('Dibayar', 'ok') + '</p>' : '<div class="btns" style="position:static">' + btn('Rekod bayaran', 'pay', { ref: d.ref, month: d.month, n: x.n }, 'go') + '</div>') + '<h3 style="margin-top:20px">Sejarah bayaran</h3>' + pays([...x.pays])); },
     plan(d) {
@@ -255,14 +271,23 @@
       });
     },
 
-    'debt-pay'() { const i = H.budget(S, m).items.find(i => i.debt); i ? payFor(i.id, m) : txForm({ type: 'hutang', amount: H.debt(S).regular }); },
+    'debt-go'(d) { ui.debt = d.debt; go('hutang'); },
+    'debt-open'(d) { ui.debt = d.debt; render(); $('#hd').scrollIntoView({ block: 'start' }); },
+    'debt-pay'(d) { const id = d.debt || 'utama', i = H.budget(S, m).items.find(i => H.debtOf(i) === id); i ? payFor(i.id, m) : txForm({ type: 'hutang', debt: id, amount: H.debt(S, id).regular || null }); },
     'debt-adj'(t) {
-      const e = t && t.id ? t : null; sheet(e ? 'Ubah pelarasan' : 'Laras baki hutang', '<p style="margin-top:12px">Baki direkod sekarang ' + f(H.debt(S).balance) + '. Guna pelarasan jika penyata sebenar berbeza.</p>' + fld('Baki sebenar (RM)', money('balance', e ? e.balance : null)) + fld('Tarikh', inp('date', e ? e.date : H.today(), 'type="date"')) + fld('Sebab', inp('notes', e ? e.notes : '', 'maxlength="200"')), 'Simpan', async v => {
-        const x = { id: e ? e.id : uid('t'), at: e ? e.at : iso(), type: 'laras', date: v.date, month: v.date.slice(0, 7), balance: rm(v.balance, 'Baki'), notes: v.notes.trim(), desc: '' }, E = H.validate(S, x); if (E.length) throw new Error(E.join(' '));
+      const e = t && t.id ? t : null, id = (t && t.debt) || 'utama'; sheet(e ? 'Ubah pelarasan' : 'Laras baki ' + (H.debt(S, id).name || 'hutang'), '<p style="margin-top:12px">Baki direkod sekarang ' + f(H.debt(S, id).balance) + '. Guna pelarasan jika penyata sebenar berbeza.</p>' + fld('Baki sebenar (RM)', money('balance', e ? e.balance : null)) + fld('Tarikh', inp('date', e ? e.date : H.today(), 'type="date"')) + fld('Sebab', inp('notes', e ? e.notes : '', 'maxlength="200"')), 'Simpan', async v => {
+        const x = { id: e ? e.id : uid('t'), at: e ? e.at : iso(), type: 'laras', date: v.date, month: v.date.slice(0, 7), balance: rm(v.balance, 'Baki'), notes: v.notes.trim(), desc: '', ...(id === 'utama' ? {} : { debt: id }) }, E = H.validate(S, x); if (E.length) throw new Error(E.join(' '));
         if (!await ask('Sahkan pelarasan', '<p>Baki hutang pada ' + H.nameD(x.date) + ' ditetapkan kepada <b>' + f(x.balance) + '</b>. Bayaran selepas tarikh itu ditolak daripada baki ini.</p>', 'Sahkan')) return false; await put('txns', x.id, x); toast('Baki hutang dilaras.');
       }, e ? btn('Padam', 'tx-del', { id: e.id }, 'bad') : '');
     },
-    'debt-set'() { const d = H.debt(S); const none = !d.start && !d.hist.length, link = S.config.templat.items.some(i => i.debt); sheet(none ? 'Tambah hutang' : 'Sasaran bayaran hutang', fld('Nama hutang', inp('name', d.name, 'maxlength="40" autocomplete="off" placeholder="Taip nama hutang anda"')) + fld(none ? 'Baki hutang sekarang (RM)' : 'Baki permulaan (RM)', money('start', none ? null : d.start)) + '<div class="two">' + fld('Bayaran biasa (RM)', money('regular', none ? null : d.regular)) + fld('Tambahan (RM)', money('extra', none ? null : d.extra)) + '</div><p class="mute" style="margin-top:12px">' + (link ? 'Ini mengubah anggaran sahaja. Amaun bajet diubah dalam Bajet bulanan.' : 'Bayaran biasa akan ditambah ke komitmen setiap bulan.') + '</p>', 'Simpan', async v => { const n = { name: v.name.trim(), start: rm(v.start, 'Baki permulaan'), regular: rm(v.regular || '0', 'Bayaran biasa'), extra: rm(v.extra || '0', 'Tambahan') }; if (!n.name) throw new Error('Nama hutang diperlukan.'); if (none && !n.start) throw new Error('Masukkan baki hutang sekarang.'); const it = !link && n.regular ? { id: uid('i'), group: 'tetap', name: n.name, amount: n.regular, dueDay: null, method: '', notes: '', recurring: true, debt: true } : null; if (it && S.months[m]) { const b = H.budget(S, m), x = clone(b); x.items.push(it); if (!await ask('Tambah ' + n.name + ' ke bajet ' + H.nameM(m) + '?', effect(H.totals(b), H.totals(x)), 'Tambah')) return false; } if (!none && n.start !== d.start && !await ask('Ubah baki permulaan?', '<p>' + f(d.start) + ' menjadi <b>' + f(n.start) + '</b>. Semua baki dalam sejarah akan dikira semula.</p>', 'Ubah')) return false; await conf('hutang', c => Object.assign(c, n)); if (it) { await conf('templat', c => { c.items.push(it); }); if (S.months[m]) await put('months', m, H.revise(S.months[m], r => { r.items.push(it); }, 'Tambah ' + n.name + ' ' + f(it.amount), iso())); } toast(none ? 'Hutang ditambah.' : 'Sasaran disimpan.'); }); },
+    'debt-set'(q) { const first = H.debt(S), free = !first.start && !first.hist.length, id = q.debt || (free ? 'utama' : 'h-' + uid('d')), d = H.debt(S, id), none = !d.start && !d.hist.length, link = S.config.templat.items.some(i => H.debtOf(i) === id); sheet(none ? 'Tambah hutang' : 'Sasaran bayaran hutang', fld('Nama hutang', inp('name', d.name, 'maxlength="40" autocomplete="off" placeholder="Taip nama hutang anda"')) + fld(none ? 'Baki hutang sekarang (RM)' : 'Baki permulaan (RM)', money('start', none ? null : d.start)) + '<div class="two">' + fld('Bayaran biasa (RM)', money('regular', none ? null : d.regular)) + fld('Tambahan (RM)', money('extra', none ? null : d.extra)) + '</div><p class="mute" style="margin-top:12px">' + (link ? 'Ini mengubah anggaran sahaja. Amaun bajet diubah dalam Bajet bulanan.' : 'Bayaran biasa akan ditambah ke komitmen setiap bulan.') + '</p>', 'Simpan', async v => { const n = { name: v.name.trim(), start: rm(v.start, 'Baki permulaan'), regular: rm(v.regular || '0', 'Bayaran biasa'), extra: rm(v.extra || '0', 'Tambahan') }; if (!n.name) throw new Error('Nama hutang diperlukan.'); if (H.debts(S).some(y => y.id !== id && y.name.toLowerCase() === n.name.toLowerCase())) throw new Error('Nama hutang itu sudah ada.'); if (none && !n.start) throw new Error('Masukkan baki hutang sekarang.'); const it = !link && n.regular ? { id: uid('i'), group: 'tetap', name: n.name, amount: n.regular, dueDay: null, method: '', notes: '', recurring: true, debt: id === 'utama' ? true : id } : null; if (it && S.months[m]) { const b = H.budget(S, m), x = clone(b); x.items.push(it); if (!await ask('Tambah ' + n.name + ' ke bajet ' + H.nameM(m) + '?', effect(H.totals(b), H.totals(x)), 'Tambah')) return false; } if (!none && n.start !== d.start && !await ask('Ubah baki permulaan?', '<p>' + f(d.start) + ' menjadi <b>' + f(n.start) + '</b>. Semua baki dalam sejarah akan dikira semula.</p>', 'Ubah')) return false; await conf('hutang', c => { if (id === 'utama') return void Object.assign(c, n); const e = (c.lain || []).find(x => x.id === id); if (e) Object.assign(e, n); else c.lain = [...(c.lain || []), { id, ...n }]; }); ui.debt = id; if (it) { await conf('templat', c => { c.items.push(it); }); if (S.months[m]) await put('months', m, H.revise(S.months[m], r => { r.items.push(it); }, 'Tambah ' + n.name + ' ' + f(it.amount), iso())); } toast(none ? 'Hutang ditambah.' : 'Sasaran disimpan.'); }, !none && !d.hist.length ? btn('Buang', 'debt-del', { debt: id }, 'bad') : ''); },
+    async 'debt-del'(q) {
+      const d = H.debt(S, q.debt), mine = i => H.debtOf(i) === d.id; if (d.hist.length) throw new Error('Hutang ini sudah ada bayaran.');
+      if (!await ask('Buang hutang ' + d.name + '?', '<p>Baki ' + f(d.balance) + '. Komitmen bulanannya turut dibuang daripada ' + H.nameM(m) + ' dan bulan akan datang.</p>', 'Buang', 1)) return;
+      for (const k of Object.keys(S.months).filter(k => k >= m && S.months[k].items.some(mine))) await put('months', k, H.revise(S.months[k], r => { r.items = r.items.filter(i => !mine(i)); }, 'Buang hutang ' + d.name, iso()));
+      await conf('templat', c => { c.items = c.items.filter(i => !mine(i)); });
+      await conf('hutang', c => { if (d.id === 'utama') Object.assign(c, { name: '', start: 0, regular: 0, extra: 0 }); else c.lain = c.lain.filter(x => x.id !== d.id); }); $('#sheet').close(); toast('Hutang dibuang.');
+    },
     fund(d) {
       const x = H.fund(S, d.id); sheet(x.name, '<p class="big n" style="margin-top:12px">' + f(x.balance) + '</p><p class="mute">Masuk ' + f(x.inn) + ', keluar ' + f(x.out) + (x.opening ? ', baki awal ' + f(x.opening) : '') + '</p>' + (x.target ? bar(x.pct) : '') + '<div class="btns" style="position:static;margin-top:14px">' + btn('Simpan masuk', 'fund-tx', { type: 'simpan', ref: x.id }, 'go') + btn('Keluarkan', 'fund-tx', { type: 'keluar', ref: x.id }) + btn('Pindah', 'fund-tx', { type: 'pindah', ref: x.id }) + '</div>' +
         '<div class="two">' + fld('Sasaran (RM)', money('target', x.target)) + fld('Baki awal (RM)', money('opening', x.opening || 0)) + '</div>' + fld('Tujuan', inp('purpose', x.purpose, 'maxlength="120"')) + fld('Nota', inp('notes', x.notes, 'maxlength="300"')) + '<h3 style="margin-top:22px">Sejarah</h3>' + (x.moves.length ? '<ul class="rows">' + x.moves.map(v => '<li><button type="button" class="row"' + act('tx', { id: v.t.id }) + '><span>' + esc(v.t.desc || H.TYPES[v.t.type]) + '<small>' + H.nameD(v.t.date) + '</small></span><span class="amt">' + (v.d > 0 ? '+' : '') + f(v.d) + '</span></button></li>').join('') + '</ul>' : '<p class="empty">Belum ada simpanan direkod.</p>'), 'Simpan tetapan', async v => {
