@@ -20,6 +20,9 @@
   };
   const OUT = ['belanja', 'bil', 'paylater', 'hutang'];
 
+  /* Tajuk app: nama pilihan pengguna, atau nama asal. */
+  const title = S => ((S.config || {}).profil || {}).appName || 'Hadzrin Budget';
+
   /* ---------- wang & tarikh ---------- */
   const sum = (a, f) => a.reduce((t, x) => t + (f ? f(x) : x), 0);
   function fmt(sen) {
@@ -291,7 +294,7 @@
   }
   function csvMonth(S, m) {
     const s = summary(S, m);
-    return csv([['Hadzrin Budget', nameM(m), s.rec.draft ? 'Cadangan, belum diluluskan' : 'Diluluskan'], [], ['Kumpulan', 'Perkara', 'Bajet (RM)', 'Sebenar (RM)', 'Baki (RM)'],
+    return csv([[title(S), nameM(m), s.rec.draft ? 'Cadangan, belum diluluskan' : 'Diluluskan'], [], ['Kumpulan', 'Perkara', 'Bajet (RM)', 'Sebenar (RM)', 'Baki (RM)'],
       ...s.groups.flatMap(g => g.items.map(i => { const st = itemStatus(S, m, i); return [g.name, i.name, plain(i.amount), plain(st.paid), plain(st.left)]; })),
       [], ['Gaji', '', '', plain(s.salary.amount)], ['Jumlah bajet', '', plain(s.total)], ['Pendapatan sebenar', '', '', plain(s.incomeActual)], ['Perbelanjaan sebenar', '', '', plain(s.spent)],
       ['Simpanan masuk', '', '', plain(s.saved)], ['Pengeluaran tabung', '', '', plain(s.drawn)], ['Prinsipal hutang dibayar', '', '', plain(s.debtPaid)], ['Baki tunai', '', '', plain(s.cash)]]);
@@ -304,7 +307,7 @@
     const ev = (uid, d, title, body, rule, trig) => L.push('BEGIN:VEVENT', 'UID:' + uid + '@hadzrin-budget', 'DTSTAMP:' + stamp, 'DTSTART;TZID=' + TZ + ':' + dt(d), 'DURATION:PT30M', ...(rule ? ['RRULE:' + rule] : []), 'SUMMARY:' + e(title), 'DESCRIPTION:' + e(body), 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + e(title), 'TRIGGER:' + trig, 'END:VALARM', 'END:VEVENT');
     let a = now.slice(0, 7); while (dim(a) < 30 || moneyDay(a) < now) a = addM(a, 1);
     let f = now.slice(0, 4) + '-02'; if (moneyDay(f) < now) f = addM(f, 12);
-    const T = 'Hari Kewangan Hadzrin: Masa Urus Duit!', B = 'Buka Hadzrin Budget, masukkan jumlah gaji bulan ini, kemudian bayar dan tanda bil.';
+    const T = 'Hari Kewangan: Masa Urus Duit!', B = 'Buka ' + title(S) + ', masukkan jumlah gaji bulan ini, kemudian bayar dan tanda bil.';
     ev('hari-kewangan', moneyDay(a), T, B, 'FREQ=MONTHLY;BYMONTHDAY=30', 'PT0M');
     ev('hari-kewangan-feb', moneyDay(f), T, B, 'FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-1', 'PT0M');
     if (withBills) {
@@ -312,14 +315,14 @@
       upcoming(S, now).filter(u => u.days >= 0).forEach(u => { seen[u.ref + u.month] = 1; ev(u.ref + '-' + u.month, u.due, 'Bayar ' + u.name + ' ' + fmt(u.amount), 'Amaun mengikut rekod pada ' + nameD(now) + '. Semak amaun sebenar sebelum bayar.', null, '-P1D'); });
       for (let k = 0; k < 12; k++) for (const i of budget(S, addM(cur, k)).items) {
         const m = addM(cur, k), d = dueOf(i, m);
-        if (i.group === 'tetap' && d && d >= now && !seen[i.id + m] && itemStatus(S, m, i).state !== 'dibayar') ev(i.id + '-' + m, d, 'Bayar ' + i.name + ' ' + fmt(i.amount), 'Peringatan bil Hadzrin Budget.', null, '-P1D');
+        if (i.group === 'tetap' && d && d >= now && !seen[i.id + m] && itemStatus(S, m, i).state !== 'dibayar') ev(i.id + '-' + m, d, 'Bayar ' + i.name + ' ' + fmt(i.amount), 'Peringatan bil ' + title(S) + '.', null, '-P1D');
       }
     }
     L.push('END:VCALENDAR');
     return L.map(fold).join('\r\n') + '\r\n';
   }
 
-  const HB = { TZ, GROUPS, TYPES, OUT, sum, fmt, plain, parseRM, today, isMonth, isDate, dim, addM, diffM, nameM, shortM, nameD, days, dueOf, moneyDay, txns, cash, cmp, salary, itemPaid, itemStatus, shopee, plan, plans, draft, budget, totals, revise, fund, funds, debt, principal, project, projectFrom, summary, annual, years, checklist, upcoming, alerts, validate, dupes, checkBackup, refName, csvTxns, csvMonth, csv, ics };
+  const HB = { title, TZ, GROUPS, TYPES, OUT, sum, fmt, plain, parseRM, today, isMonth, isDate, dim, addM, diffM, nameM, shortM, nameD, days, dueOf, moneyDay, txns, cash, cmp, salary, itemPaid, itemStatus, shopee, plan, plans, draft, budget, totals, revise, fund, funds, debt, principal, project, projectFrom, summary, annual, years, checklist, upcoming, alerts, validate, dupes, checkBackup, refName, csvTxns, csvMonth, csv, ics };
   root.HB = HB;
   if (typeof module !== 'undefined' && module.exports) module.exports = HB;
 })(typeof window !== 'undefined' ? window : globalThis);

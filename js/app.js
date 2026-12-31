@@ -10,13 +10,14 @@
   /* ---------- lukis ---------- */
   function toast(s) { const t = $('#toast'); t.textContent = s; if (t.showPopover) { try { t.hidePopover(); } catch (e) {} t.showPopover(); } clearTimeout(timer); timer = setTimeout(() => { try { t.hidePopover(); } catch (e) {} }, 4200); }
   function chrome() {
+    document.title = H.title(S);
     const on = k => k === route ? ' aria-current="page"' : '', known = ['utama', 'transaksi', 'semak'];
-    $('#side').innerHTML = '<div class="brand">' + LOGO + 'Hadzrin Budget</div>' + btn('Tambah transaksi', 'new', {}, 'go') + NAV.map(([k, l]) => '<button type="button"' + act('go', { to: k }) + on(k) + '>' + icon(k) + esc(l) + '</button>').join('');
-    $('#top').innerHTML = '<div class="brand">' + LOGO + '<span>Hadzrin Budget</span></div><div class="month"><button type="button" aria-label="Bulan sebelum"' + act('step', { d: -1 }) + '>' + icon('kiri') + '</button><button type="button" aria-label="Pilih bulan"' + act('pick') + '>' + H.shortM(m) + '</button><button type="button" aria-label="Bulan selepas"' + act('step', { d: 1 }) + '>' + icon('kanan') + '</button></div>';
+    $('#side').innerHTML = '<div class="brand">' + LOGO + '<span>' + esc(H.title(S)) + '</span></div>' + btn('Tambah transaksi', 'new', {}, 'go') + NAV.map(([k, l]) => '<button type="button"' + act('go', { to: k }) + on(k) + '>' + icon(k) + esc(l) + '</button>').join('');
+    $('#top').innerHTML = '<div class="brand">' + LOGO + '<span>' + esc(H.title(S)) + '</span></div><div class="month"><button type="button" aria-label="Bulan sebelum"' + act('step', { d: -1 }) + '>' + icon('kiri') + '</button><button type="button" aria-label="Pilih bulan"' + act('pick') + '>' + H.shortM(m) + '</button><button type="button" aria-label="Bulan selepas"' + act('step', { d: 1 }) + '>' + icon('kanan') + '</button></div>';
     const tab = (k, l) => '<button type="button"' + act('go', { to: k }) + (k === 'lagi' && !known.includes(route) ? ' aria-current="page"' : on(k)) + '>' + icon(k) + l + '</button>';
     $('#tabs').innerHTML = tab('utama', 'Utama') + tab('transaksi', 'Transaksi') + '<button type="button" class="add" aria-label="Tambah transaksi"' + act('new') + '><span>' + icon('tambah') + '</span></button>' + tab('semak', 'Bayaran') + tab('lagi', 'Lagi');
   }
-  const load = (h, b) => '<div class="load">' + LOGO + '<h1>Hadzrin Budget</h1><p class="mute">Plan Smart. Spend Wisely. Build Freedom.</p><p>' + esc(h) + '</p>' + (b || '') + '</div>';
+  const load = (h, b) => '<div class="load">' + LOGO + '<h1>' + esc(H.title(S)) + '</h1><p class="mute">Plan Smart. Spend Wisely. Build Freedom.</p><p>' + esc(h) + '</p>' + (b || '') + '</div>';
   function render() {
     chrome(); const M = $('#main'), a = document.activeElement, keep = a && M.contains(a) && a.id ? [a.id, a.selectionStart] : null;
     if (fatal) M.innerHTML = load(fatal);
@@ -277,6 +278,7 @@
     'csv-y': d => X.save('laporan-' + d.y + '.csv', H.csv([['Bulan', 'Pendapatan', 'Bajet', 'Belanja', 'Simpanan', 'Hutang', 'PayLater', 'Baki tunai'], ...H.annual(S, d.y).filter(r => r.has).map(r => [r.month, ...[r.income, r.plan, r.spent, r.saved, r.debt, r.paylater, r.cash].map(H.plain)])]), 'text/csv'),
     'pdf-m': async () => X.save('laporan-' + m + '.pdf', await X.monthPdf(S, m)), 'pdf-y': async d => X.save('laporan-' + d.y + '.pdf', await X.yearPdf(S, d.y)), print: () => window.print(),
     backup: () => X.save('hadzrin-budget-sandaran-' + H.today() + '.json', JSON.stringify({ app: 'hadzrin-budget', version: 1, exportedAt: iso(), data: S }, null, 1), 'application/json'),
+    'app-name'() { sheet('Nama app', fld('Tajuk app', inp('name', H.title(S), 'maxlength="24" autocomplete="off" placeholder="Hadzrin Budget"'), 'Kosongkan untuk guna nama asal.'), 'Simpan', async v => { const n = v.name.trim().replace(/\s+/g, ' '); await conf('profil', c => { if (n && n !== 'Hadzrin Budget') c.appName = n; else delete c.appName; }); toast('Nama app disimpan.'); }); },
     restore: () => sheet('Pulihkan daripada fail', fld('Fail sandaran (.json)', '<input type="file" name="file" accept=".json,application/json">') + '<p class="mute" style="margin-top:12px">Rekod semasa akan diganti sepenuhnya. Muat turun sandaran dahulu jika perlu.</p>', 'Semak fail', async v => {
       if (!v.file) throw new Error('Pilih fail dahulu.'); let o; try { o = JSON.parse(await v.file.text()); } catch (e) { throw new Error('Fail bukan JSON yang sah.'); } const bad = H.checkBackup(o); if (bad) throw new Error(bad);
       const c = k => Object.keys(o.data[k]).length; if (!await ask('Ganti semua rekod?', '<p>Fail ini mengandungi ' + c('months') + ' bulan bajet dan ' + c('txns') + ' transaksi. Rekod semasa (' + Object.keys(S.months).length + ' bulan, ' + Object.keys(S.txns).length + ' transaksi) akan diganti.</p>', 'Ganti rekod', S.config.templat)) return false;

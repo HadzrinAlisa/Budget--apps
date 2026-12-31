@@ -66,3 +66,4 @@ dialog .btns{margin-top:22px;position:sticky;bottom:0;background:#fff;padding:8p
 @media print{#side,#tabs,#top,#toast,.btns,.seg,.noprint{display:none!important}body{padding:0}.band{padding:12px 0}main{padding:0}}
 
 #see{position:fixed;inset:0;opacity:0;pointer-events:none;z-index:-1}
+.brand span{overflow:hidden;text-overflow:ellipsis}
