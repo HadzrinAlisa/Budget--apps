@@ -1,7 +1,7 @@
 /* Kawalan: keadaan, laluan, borang dan semua tulisan data. */
 (function () {
   'use strict';
-  const H = window.HB, X = window.HBExport, { V, esc, LOGO, icon, NAV, act, btn, tag, charts, bar } = window.HBViews, f = H.fmt, $ = s => document.querySelector(s);
+  const H = window.HB, X = window.HBExport, { V, TOUR, install, esc, LOGO, icon, NAV, act, btn, tag, charts, bar } = window.HBViews, f = H.fmt, $ = s => document.querySelector(s);
   const S = { config: {}, months: {}, checks: {}, txns: {} }, live = new Set(), store = window.HBStore.make(), ui = {};
   const clone = o => JSON.parse(JSON.stringify(o)), iso = () => new Date().toISOString(), uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   let m = H.today().slice(0, 7), route = 'utama', fatal = '', slow = false, form = null, timer;
@@ -18,11 +18,13 @@
     $('#tabs').innerHTML = tab('utama', 'Utama') + tab('transaksi', 'Transaksi') + '<button type="button" class="add" aria-label="Tambah transaksi"' + act('new') + '><span>' + icon('tambah') + '</span></button>' + tab('semak', 'Bayaran') + tab('lagi', 'Lagi');
   }
   const load = (h, b) => '<div class="load">' + LOGO + '<h1>' + esc(H.title(S)) + '</h1><p class="mute">Plan Smart. Spend Wisely. Build Freedom.</p><p>' + esc(h) + '</p>' + (b || '') + '</div>';
+  /* iPhone/iPad dalam Safari biasa, belum dibuka dari ikon Home Screen. */
+  const needIcon = () => !window.claude && 'standalone' in navigator && !navigator.standalone;
   function render() {
     chrome(); const M = $('#main'), a = document.activeElement, keep = a && M.contains(a) && a.id ? [a.id, a.selectionStart] : null;
     if (fatal) M.innerHTML = load(fatal);
     else if (!ready()) M.innerHTML = load(slow ? 'Rekod belum dapat dicapai. Semak sambungan internet; app akan sambung sendiri.' : 'Memuatkan rekod anda.');
-    else if (!S.config.templat) M.innerHTML = load('Belum ada bajet. Import fail konfigurasi atau sandaran, atau mulakan dengan bajet kosong.', '<div class="btns" style="justify-content:center">' + btn('Import fail', 'restore', {}, 'go') + btn('Mula kosong', 'blank') + '</div>');
+    else if (!S.config.templat) M.innerHTML = load(needIcon() ? 'Ikut langkah di bawah sebelum mengisi data.' : 'Kali pertama guna? Tekan Mula kosong dan isi data anda sendiri. Sudah ada fail sandaran? Tekan Import fail.', (needIcon() ? install() : '') + '<div class="btns" style="justify-content:center">' + btn('Mula kosong', 'blank', {}, needIcon() ? '' : 'go') + btn('Import fail', 'restore') + '</div>');
     else { M.innerHTML = V[route](ctx()); charts(S, H.today()); }
     if (keep) { const e = document.getElementById(keep[0]); if (e) { e.focus({ preventScroll: true }); try { e.setSelectionRange(keep[1], keep[1]); } catch (x) {} } }
   }
@@ -214,8 +216,13 @@
           await change(it, n, v.scope === 'terus', !dr, tet ? v.due || null : undefined);
         }, btn('Buang', 'item-del', { id: it.id }, 'bad'));
     },
-    'item-new'() {
-      sheet('Tambah perkara bajet', fld('Kumpulan', sel('group', H.GROUPS.filter(g => g.id !== 'shopee' && g.id !== 'ansuran').map(g => [g.id, g.name]), 'tetap')) + fld('Nama', inp('name', '', 'maxlength="60"')) + '<div class="two">' + fld('Amaun (RM)', money('amount')) + fld('Hari akhir bayaran', inp('dueDay', '', 'inputmode="numeric" placeholder="Pilihan"')) + '</div>' + fld('Kekerapan', sel('rec', [['1', 'Setiap bulan'], ...(S.months[m] ? [['', H.nameM(m) + ' sahaja']] : [])], '1')) + '<p class="mute" style="margin-top:12px">Ansuran PayLater ditambah dalam modul PayLater.</p>', 'Semak kesan', async v => {
+    tour(d) {
+      const n = +d.n || 0, [h, pic, a, b] = TOUR[n], end = n === TOUR.length - 1;
+      sheet(h, pic + '<p style="margin-top:16px;font-size:18px">' + a + '</p><p class="mute" style="margin-top:10px">' + b + '</p><div class="dots" role="img" aria-label="Langkah ' + (n + 1) + ' daripada ' + TOUR.length + '">' + TOUR.map((_, i) => '<i' + (i === n ? ' class="on"' : '') + '></i>').join('') + '</div>', end ? 'Faham, mula' : 'Seterusnya', () => { if (end) return; A.tour({ n: n + 1 }); return false; }, n ? btn('Kembali', 'tour', { n: n - 1 }) : '');
+    },
+    'tutor-off': async () => { await conf('profil', c => { delete c.tutor; }); toast('Disembunyikan. Tutorial ada dalam Lagi, Cara guna.'); },
+    'item-new'(d) {
+      sheet('Tambah perkara bajet', fld('Kumpulan', sel('group', H.GROUPS.filter(g => g.id !== 'shopee' && g.id !== 'ansuran').map(g => [g.id, g.name]), (d && d.group) || 'tetap')) + fld('Nama', inp('name', '', 'maxlength="60" autocomplete="off"')) + '<div class="two">' + fld('Amaun (RM)', money('amount')) + fld('Hari akhir bayaran', inp('dueDay', '', 'inputmode="numeric" placeholder="Pilihan"')) + '</div>' + fld('Kekerapan', sel('rec', [['1', 'Setiap bulan'], ...(S.months[m] ? [['', H.nameM(m) + ' sahaja']] : [])], '1')) + '<p class="mute" style="margin-top:12px">Ansuran PayLater ditambah dalam modul PayLater.</p>', 'Semak kesan', async v => {
         const name = v.name.trim(); if (!name) throw new Error('Nama diperlukan.'); const it = { id: uid('i'), group: v.group, name, amount: rm(v.amount, 'Amaun'), dueDay: day(v.dueDay.trim()), method: '', notes: '', recurring: !!v.rec };
         const b = H.budget(S, m), n = clone(b); n.items.push(it); if (!await ask('Tambah ' + name + '?', effect(H.totals(b), H.totals(n)), 'Tambah')) return false;
         if (v.group === 'tabung') await conf('dana', d => { d.funds.push({ id: it.id, name, purpose: '', target: null, opening: 0, notes: '' }); });
@@ -311,7 +318,7 @@
       /* Tulis yang baharu dahulu, baru buang yang tiada dalam fail. */
       for (const k of window.HBStore.COLS) for (const [id, d] of Object.entries(o.data[k])) await put(k, id, d); for (const k of window.HBStore.COLS) for (const id of Object.keys(S[k])) if (!(id in o.data[k])) await del(k, id); toast('Rekod dipulihkan.');
     }),
-    async blank() { await put('config', 'profil', {}); await put('config', 'paylater', { shopee: { bills: [] }, plans: [] }); await put('config', 'hutang', { name: '', start: 0, regular: 0, extra: 0 }); await put('config', 'dana', { funds: [] }); await put('config', 'sasaran', { goals: [] }); await put('config', 'templat', { items: [] }); go('bajet'); }
+    async blank() { await put('config', 'profil', { tutor: true }); await put('config', 'paylater', { shopee: { bills: [] }, plans: [] }); await put('config', 'hutang', { name: '', start: 0, regular: 0, extra: 0 }); await put('config', 'dana', { funds: [] }); await put('config', 'sasaran', { goals: [] }); await put('config', 'templat', { items: [] }); go('utama'); A.tour({}); }
   };
   async function change(it, n, all, inMonth, due) {
     const b = H.budget(S, m), nx = clone(b); Object.assign(nx.items.find(i => i.id === it.id), n);

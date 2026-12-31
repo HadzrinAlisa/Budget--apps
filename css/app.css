@@ -67,3 +67,10 @@ dialog .btns{margin-top:22px;position:sticky;bottom:0;background:#fff;padding:8p
 
 #see{position:fixed;inset:0;opacity:0;pointer-events:none;z-index:-1}
 .brand span{overflow:hidden;text-overflow:ellipsis}
+.demo{margin-top:16px;padding:24px 20px;border-radius:22px;background:var(--lime);min-height:180px;display:grid;align-content:center;justify-items:center;gap:10px}.demo>svg{width:96px;height:96px}.demo .btn{display:inline-block}.demo .btn:not(.go){background:#ffffffa6}.demo small{color:#3c5733;text-align:center}.demo .chk{width:100%;max-width:320px;background:#fff;border-radius:14px;padding:10px 14px;gap:12px}.demo .chk span{flex:1}
+.demo .chk i,.step i{width:28px;height:28px;flex:none;border:2px solid #9fb0a5;border-radius:9px;display:grid;place-items:center}.demo .chk i.on,.step.ok i{background:var(--green);border-color:var(--green)}.demo i svg,.step svg{width:20px;height:20px;fill:none;stroke:var(--mute);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.demo i svg,.step i svg{stroke:#fff}
+.plus{width:76px;height:76px;border-radius:24px;background:var(--green);display:grid;place-items:center}.plus svg{width:40px;height:40px;stroke:#fff;fill:none;stroke-width:1.8;stroke-linecap:round}
+.dots{display:flex;gap:8px;justify-content:center;margin-top:20px}.dots i{width:8px;height:8px;border-radius:4px;background:#c8d5d3}.dots .on{width:24px;background:var(--green)}
+.step{grid-template-columns:28px minmax(0,1fr) 20px}.step.ok>span{color:var(--mute)}.step.nx>span{font-weight:600}.step.nx small{font-weight:400}.step.nx i{border-color:var(--green)}
+details{border-top:1px solid var(--line)}details:first-of-type{border-top:0}summary{min-height:56px;display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;font-weight:550;list-style:none}summary::-webkit-details-marker{display:none}summary::after{content:"+";font-size:24px;font-weight:400;color:var(--green)}details[open] summary::after{content:"\2212"}details ol,.inst ol{margin:0;padding-left:22px}details li,.inst li{padding:4px 0}details .btns{margin:12px 0 18px}
+.inst{cursor:default;max-width:420px}.inst li b{display:inline}

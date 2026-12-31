@@ -4,12 +4,12 @@
   const H = window.HB, f = H.fmt;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const LOGO = '<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#125d5c"/><rect x="17" y="13.500" width="30" height="22" rx="4.500" fill="#8fc65c"/><rect x="14.500" y="18.500" width="35" height="22" rx="5" fill="#c3e89d"/><path d="M12 29.500a5.500 5.500 0 0 1 5.500-5.500h29a5.500 5.500 0 0 1 5.500 5.500v15.500a6.500 6.500 0 0 1-6.500 6.500h-27a6.500 6.500 0 0 1-6.500-6.500z" fill="#fff"/><path d="M52 32.500v10h-9.500a5 5 0 0 1 0-10z" fill="#125d5c"/><circle cx="43" cy="37.500" r="1.900" fill="#c3e89d"/></svg>';
-  const I = { utama: 'M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z', bajet: 'M4 6h16M4 12h10M4 18h13', transaksi: 'M7 4v15m0 0l-3-3m3 3l3-3M17 20V5m0 0l-3 3m3-3l3 3', paylater: 'M4 7h16v11H4zM4 11h16M8 15h3', hutang: 'M4 6l6 6 4-4 6 9m0 0v-5m0 5h-5', tabung: 'M5 10h14v9H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v2', semak: 'M5 12l4 4L19 6', laporan: 'M5 20V11M12 20V4M19 20v-6', tetapan: 'M5 7h9m4 0h1M5 17h2m4 0h8M16 5v4M9 15v4', lagi: 'M5 12h.01M12 12h.01M19 12h.01', tambah: 'M12 5v14M5 12h14', kiri: 'M14 6l-6 6 6 6', kanan: 'M10 6l6 6-6 6' };
+  const I = { utama: 'M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z', bajet: 'M4 6h16M4 12h10M4 18h13', transaksi: 'M7 4v15m0 0l-3-3m3 3l3-3M17 20V5m0 0l-3 3m3-3l3 3', paylater: 'M4 7h16v11H4zM4 11h16M8 15h3', hutang: 'M4 6l6 6 4-4 6 9m0 0v-5m0 5h-5', tabung: 'M5 10h14v9H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v2', semak: 'M5 12l4 4L19 6', laporan: 'M5 20V11M12 20V4M19 20v-6', panduan: 'M9 9a3 3 0 1 1 4.500 2.600c-1 .600-1.500 1.200-1.500 2.400M12 17.500h.01', tetapan: 'M5 7h9m4 0h1M5 17h2m4 0h8M16 5v4M9 15v4', lagi: 'M5 12h.01M12 12h.01M19 12h.01', tambah: 'M12 5v14M5 12h14', kiri: 'M14 6l-6 6 6 6', kanan: 'M10 6l6 6-6 6' };
   /* Ikon ikut perkara; perkara yang ditambah sendiri guna ikon kumpulan. */
   const P$ = { maxis: 'M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2', wifi: 'M3 9.5a13 13 0 0 1 18 0M6.5 13a8 8 0 0 1 11 0M10 16.5a3 3 0 0 1 4 0M12 19.5h.01', cuckoo: 'M12 3s6 6.6 6 11a6 6 0 0 1-12 0c0-4.400 6-11 6-11z', nafkah: 'M12 20s-8-4.800-8-10.500A4.300 4.300 0 0 1 12 7a4.300 4.300 0 0 1 8 2.500C20 15.200 12 20 12 20z', insurans: 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 11.500l2.200 2.200L15 10', rpd: 'M4 11l8-7 8 7v9H4zM9.500 20v-6h5v6', kereta: 'M4 16v-4l2-5h12l2 5v4zM4 12h16M7 16v2.500M17 16v2.500M7.500 14h.01M16.500 14h.01', makanan: 'M4 5h2l2.200 10h9.300L20 8H7M9 19h.01M17 19h.01', petrol: 'M5 20V5a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v15M4 20h11M7.500 8h4M14 11h2a1 1 0 0 1 1 1v4a1.500 1.500 0 0 0 3 0V9l-3-3', tol: 'M7 4L4 20M17 4l3 16M12 5v2.500M12 11v2.500M12 17v2.500', shopee: 'M5 8h14l-1 12H6zM9 8a3 3 0 0 1 6 0', ansuran: 'M4 6h16v13H4zM4 10h16M8 3.500V7M16 3.500V7M9 14.500l2 2 4-3.500', tabung: 'M5 10h14v10H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v2', masuk: 'M12 4v12m0 0l-5-5m5 5l5-5M5 20h14', bil: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6' };
   const ic = (id, g) => '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="' + (P$[/wifi|unifi/.test(id) ? 'wifi' : /^p-/.test(id || '') ? 'ansuran' : id] || P$[g] || P$.bil) + '"/></svg>';
   const icon = k => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + I[k] + '"/></svg>';
-  const NAV = [['utama', 'Utama'], ['bajet', 'Bajet bulanan'], ['transaksi', 'Transaksi'], ['paylater', 'PayLater'], ['hutang', 'Hutang'], ['tabung', 'Tabung & simpanan'], ['semak', 'Bayaran bulanan'], ['laporan', 'Laporan'], ['tetapan', 'Tetapan']];
+  const NAV = [['utama', 'Utama'], ['bajet', 'Bajet bulanan'], ['transaksi', 'Transaksi'], ['paylater', 'PayLater'], ['hutang', 'Hutang'], ['tabung', 'Tabung & simpanan'], ['semak', 'Bayaran bulanan'], ['laporan', 'Laporan'], ['tetapan', 'Tetapan'], ['panduan', 'Cara guna']];
   const act = (a, o) => ' data-act="' + a + '"' + Object.entries(o || {}).map(([k, v]) => ' data-' + k + '="' + esc(v) + '"').join('');
   const btn = (label, a, o, cls) => '<button type="button" class="btn ' + (cls || '') + '"' + act(a, o) + '>' + esc(label) + '</button>';
   const bar = (pct, cls) => '<span class="bar ' + (cls || '') + '" role="img" aria-label="' + pct + '%"><i style="width:' + Math.max(0, Math.min(100, pct)) + '%"></i></span>';
@@ -47,11 +47,60 @@
   const pend = g => g.set ? f(g.amount) : 'Belum diisi';
   const askPay = m => band('<h1>Berapa gaji ' + esc(H.nameM(m)) + '?</h1><p>Masukkan jumlah gaji bersih yang diterima bulan ini. Bajet dikira daripada jumlah ini, bukan gaji bulan lain.</p><div class="btns">' + btn('Masukkan gaji', 'income', {}, 'go') + '</div>', 'mint');
   const tile = (l, v, sub, to, cls, pct, name) => '<button type="button" class="tile ' + (cls || '') + '"' + act('go', { to }) + '><small>' + esc(l) + '</small><span class="sp"></span><b' + (cls === 'next' ? ' class="lead"' : '') + '>' + esc(v) + '</b>' + (name ? '<span>' + esc(name) + '</span>' : '') + '<small>' + esc(sub) + '</small>' + (pct == null ? '' : bar(pct)) + '</button>';
+
+  /* ---------- tutorial ---------- */
+  /* Contoh dalam tutorial ialah lukisan sahaja: tidak boleh ditekan dan tidak menyentuh rekod. */
+  const demo = h => '<div class="demo" aria-hidden="true">' + h + '</div>', fake = (s, c) => '<span class="btn ' + (c || '') + '">' + esc(s) + '</span>';
+  const dRow = (n, a, on) => '<div class="chk"><i class="' + (on ? 'on' : '') + '">' + (on ? icon('semak') : '') + '</i><span>' + esc(n) + '</span><b>' + a + '</b></div>';
+  const TOUR = [
+    ['Selamat datang', demo(LOGO), 'App ini membantu anda tahu <b>bil mana sudah dibayar</b> dan <b>berapa duit yang tinggal</b> setiap bulan.', 'Semua diisi oleh anda sendiri dan disimpan dalam telefon ini sahaja. App tidak bersambung dengan bank dan tidak membayar apa-apa bagi pihak anda.'],
+    ['1. Masukkan komitmen', demo(dRow('Sewa rumah', 'RM800') + dRow('Bil telefon', 'RM60') + fake('Tambah perkara')), 'Masukkan semua yang perlu dibayar setiap bulan. <b>Sekali sahaja</b>, selepas itu ia muncul sendiri setiap bulan.', 'Hutang dan PayLater ada tempat sendiri dalam menu <b>Lagi</b>.'],
+    ['2. Masukkan gaji', demo('<div><small>Gaji bulan ini</small><b class="big">RM2,500</b></div>' + fake('Luluskan', 'go')), 'Setiap kali gaji masuk, isi jumlahnya, kemudian semak dan tekan <b>Luluskan</b>.', 'Bil hanya boleh ditanda selepas bajet bulan itu diluluskan.'],
+    ['3. Tanda bil yang sudah dibayar', demo(dRow('Sewa rumah', 'RM800', 1) + dRow('Bil telefon', 'RM60')), 'Bayar bil di bank seperti biasa. Kemudian buka <b>Bayaran</b>, tekan kotak bil itu dan sahkan amaunnya.', 'Tersilap? Tekan kotak itu sekali lagi untuk batalkan.'],
+    ['4. Rekod belanja harian', demo('<span class="plus">' + icon('tambah') + '</span>'), 'Tekan butang <b>+</b> di bawah setiap kali belanja, contohnya makan atau petrol. Isi amaun dan simpan.', 'Duit tinggal di skrin Utama terus berubah.'],
+    ['5. Jaga rekod anda', demo(fake('Muat turun sandaran', 'go')), 'Setiap hujung bulan, buka <b>Lagi, Tetapan</b> dan muat turun sandaran.', '<b>Jangan padam ikon app.</b> Rekod ada di dalamnya. Dengan fail sandaran, rekod boleh dipulihkan jika telefon hilang atau ditukar.']
+  ];
+  /* Langkah mula: ditanda daripada rekod sebenar, bukan daripada tekanan butang. */
+  const steps = (S, m) => {
+    const it = (S.config.templat || {}).items || [], g = k => it.some(i => i.group === k && !i.debt), ok = !!(S.months || {})[m];
+    return [
+      ['Beri nama app', 'Pilihan', !!(S.config.profil || {}).appName, 'app-name', {}],
+      ['Masukkan komitmen bulanan', 'Contohnya sewa, telefon, internet. Tekan semula untuk tambah lagi.', g('tetap'), 'item-new', { group: 'tetap' }, 1],
+      ['Masukkan bajet belanja harian', 'Contohnya makan dan petrol. Pilihan', g('harian'), 'item-new', { group: 'harian' }],
+      ['Masukkan hutang', 'Jika ada', H.debts(S).length > 0, 'debt-set', {}],
+      ['Masukkan PayLater', 'Jika ada', H.billAccs(S).length + H.plans(S).length > 0, 'go', { to: 'paylater' }],
+      ['Masukkan gaji ' + H.nameM(m), '', H.salary(S, m).set, 'income', {}, 1],
+      ['Semak dan luluskan bajet', '', ok, 'approve', {}, 1],
+      ['Tanda bil pertama yang sudah dibayar', 'Dalam skrin Bayaran', H.txns(S).some(t => ['bil', 'hutang', 'paylater'].includes(t.type)), 'go', { to: 'semak' }, 1]
+    ];
+  };
+  const setup = (S, m) => {
+    if (!(S.config.profil || {}).tutor) return ''; const L = steps(S, m), n = L.filter(x => x[2]).length, nx = L.find(x => x[5] && !x[2]); if (!nx) return '';
+    return band(head('Mula di sini', '<span class="mute">' + n + ' / ' + L.length + '</span>') + '<p class="mute">Tekan satu demi satu. Langkah bertanda sendiri bila siap.</p><ul class="rows">' + L.map(x => '<li><button type="button" class="row step' + (x[2] ? ' ok' : x === nx ? ' nx' : '') + '"' + act(x[3], x[4]) + '><i>' + (x[2] ? icon('semak') : '') + '</i><span>' + esc(x[0]) + (x[2] ? '<small>Siap</small>' : x[1] ? '<small>' + esc(x[1]) + '</small>' : '') + '</span>' + icon('kanan') + '</button></li>').join('') + '</ul><div class="btns">' + btn('Lihat tutorial', 'tour', {}, 'sm') + btn('Sembunyikan', 'tutor-off', {}, 'sm') + '</div>');
+  };
+  /* Safari biasa: rekod di sini tidak berpindah ke ikon Home Screen, jadi beritahu dahulu. */
+  const install = () => '<div class="al warn inst"><b>Simpan app ke Home Screen dahulu</b><ol><li>Buka halaman ini dalam <b>Safari</b>.</li><li>Tekan butang <b>Kongsi</b> (kotak dengan anak panah ke atas). Jika tidak nampak, cari dalam menu Safari.</li><li>Pilih <b>Add to Home Screen</b>, kemudian <b>Add</b>.</li><li>Buka app dari ikon baharu itu dan mula di sana.</li></ol><span>Data yang diisi dalam Safari tidak berpindah ke ikon.</span></div>';
+  const guide = (q, L, b) => '<details><summary>' + esc(q) + '</summary><ol>' + L.map(x => '<li>' + x + '</li>').join('') + '</ol>' + (b ? '<div class="btns">' + b + '</div>' : '') + '</details>';
   const V = {
+    panduan() {
+      const to = (l, k) => btn(l, 'go', { to: k }, 'sm');
+      return band('<h1>Cara guna</h1><p>Tutorial ringkas, kurang daripada seminit.</p><div class="btns">' + btn('Lihat tutorial', 'tour', {}, 'go') + '</div>', 'mint') +
+        band(head('Setiap bulan') + guide('Bila gaji masuk', ['Pastikan bulan di atas betul.', 'Tekan <b>Masukkan gaji</b> di skrin Utama dan isi jumlah bersih.', 'Semak senarai, ubah amaun jika perlu, kemudian tekan <b>Luluskan</b>.'], to('Buka Utama', 'utama')) +
+          guide('Bila sudah bayar bil', ['Bayar di bank atau aplikasi bil seperti biasa.', 'Buka <b>Bayaran</b> dan tekan kotak bil itu.', 'Semak amaun dan tarikh, kemudian tekan <b>Rekod bayaran</b>.', 'Tersilap tanda? Tekan kotak itu sekali lagi dan sahkan.'], to('Buka Bayaran', 'semak')) +
+          guide('Bila belanja', ['Tekan <b>+</b> di bawah.', 'Pilih kategori dan isi amaun.', 'Tekan <b>Simpan</b>. Duit tinggal terus dikira semula.'], btn('Tambah transaksi', 'new', {}, 'sm')) +
+          guide('Hujung bulan', ['Semak <b>Bayaran</b>: semua bil sudah bertanda?', 'Buka <b>Tetapan</b> dan muat turun sandaran.', 'Simpan fail itu dalam iCloud Drive atau Files.'], to('Buka Tetapan', 'tetapan'))) +
+        band(head('Tambah dan ubah') + guide('Tambah atau ubah komitmen', ['Buka <b>Bajet bulanan</b>.', 'Tekan <b>Tambah perkara</b> untuk yang baharu, atau tekan nama komitmen untuk mengubahnya.', 'Pilih sama ada perubahan untuk bulan ini sahaja atau bulan akan datang juga.', 'Untuk ubah banyak amaun serentak, tekan <b>Laras semua</b>.'], to('Buka Bajet', 'bajet')) +
+          guide('Tambah hutang', ['Buka <b>Hutang</b> dan tekan <b>Tambah hutang</b>.', 'Isi nama, baki sekarang dan bayaran biasa sebulan.', 'Bayaran itu akan muncul dalam senarai Bayaran setiap bulan.', 'Baki turun sendiri setiap kali bayaran direkod.'], to('Buka Hutang', 'hutang')) +
+          guide('Tambah PayLater', ['<b>Bil bulanan:</b> untuk amaun yang berubah. Masukkan bil baharu setiap bulan.', '<b>Pelan ansuran:</b> untuk amaun yang sama. Masukkan sekali sahaja.'], to('Buka PayLater', 'paylater')) +
+          guide('Simpan duit dalam tabung', ['Dalam <b>Bajet bulanan</b>, tambah perkara dan pilih kumpulan <b>Tabung &amp; simpanan</b>.', 'Selepas duit betul-betul disimpan, buka <b>Tabung</b> dan tekan <b>Rekod simpanan</b>.', 'Baki tabung hanya naik selepas direkod.'], to('Buka Tabung', 'tabung')) +
+          guide('Betulkan transaksi yang salah', ['Buka <b>Transaksi</b> dan tekan rekod itu.', 'Ubah dan simpan, atau tekan <b>Padam</b>.'], to('Buka Transaksi', 'transaksi'))) +
+        band(head('Maksud perkataan') + '<ul class="rows">' + [['Duit tinggal', 'Gaji dan pendapatan lain, tolak semua yang sudah dibayar atau disimpan.'], ['Tinggal selepas bil', 'Duit tinggal, tolak bil yang belum dibayar.'], ['Bajet', 'Rancangan. Belum tentu sudah dibelanjakan.'], ['Sebenar', 'Yang betul-betul sudah direkod.'], ['Tanda sahaja', 'Bil ditanda dibayar tanpa rekod amaun, jadi duit tinggal tidak berubah.']].map(x => '<li><div class="row"><span><b>' + x[0] + '</b><small>' + x[1] + '</small></span></div></li>').join('') + '</ul>', 'soft');
+    },
+
     utama({ S, m, now }) {
       const s = H.summary(S, m), d = H.debtSum(S), dn = d.list.length === 1 ? ' ' + d.list[0].name : '', unk = H.sum(H.billAccs(S), a => a.bills.filter(b => b.amount == null).length), U = H.upcoming(S, now), c = H.checklist(S, m), G = s.groups;
       const noDue = G[0].items.filter(i => !H.dueOf(i, m)).length, goals = (S.config.sasaran || {}).goals || [];
-      return (s.salary.set ? '' : askPay(m)) + band((s.salary.set ? '<div><p class="mute">' + (s.cash < 0 ? 'Wang keluar melebihi masuk, ' : 'Duit tinggal ') + esc(H.nameM(m)) + '</p><p class="big n" id="tinggal">' + f(Math.abs(s.cash)) + '</p><p class="mute">Pendapatan ' + f(s.incomeActual) + (s.drawn ? ', dari tabung ' + f(s.drawn) : '') + ', tolak ' + f(s.used) + ' yang sudah dibayar atau disimpan.</p></div>'
+      const su = setup(S, m); return su + (s.salary.set || su ? '' : askPay(m)) + band((s.salary.set ? '<div><p class="mute">' + (s.cash < 0 ? 'Wang keluar melebihi masuk, ' : 'Duit tinggal ') + esc(H.nameM(m)) + '</p><p class="big n" id="tinggal">' + f(Math.abs(s.cash)) + '</p><p class="mute">Pendapatan ' + f(s.incomeActual) + (s.drawn ? ', dari tabung ' + f(s.drawn) : '') + ', tolak ' + f(s.used) + ' yang sudah dibayar atau disimpan.</p></div>'
           : '<div><p class="mute">Bajet ' + esc(H.nameM(m)) + '</p><p class="big n">' + f(s.total) + '</p><p class="mute">' + f(s.used) + ' sudah dibayar atau disimpan' + (s.rec.draft ? ' (cadangan)' : '') + '.</p></div>') +
         (s.salary.set ? '<div class="btns">' + (s.rec.draft ? btn('Semak & luluskan bajet ' + H.shortM(m), 'approve', {}, 'go') : btn('Laras bajet', 'adjust', {}, 'go')) + btn('Ubah gaji', 'income') + '</div>' : ''), s.salary.set ? 'mint' : '') +
         '<div class="tiles">' + tile('Tinggal selepas bil', s.salary.set ? f(s.cash - c.left) : 'Isi gaji', 'Selepas semua bil dibayar', 'semak', 'dark') + tile('Bil dibayar', c.done + ' / ' + c.total, 'Belum ' + f(c.left), 'semak', '', c.pct) +
@@ -178,5 +227,5 @@
       el.innerHTML = o;
     });
   }
-  window.HBViews = { V, esc, LOGO, icon, NAV, act, btn, txRow, tag, charts, bar };
+  window.HBViews = { V, TOUR, install, esc, LOGO, icon, NAV, act, btn, txRow, tag, charts, bar };
 })();
