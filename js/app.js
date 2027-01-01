@@ -311,14 +311,20 @@
     'csv-y': d => X.save('laporan-' + d.y + '.csv', H.csv([['Bulan', 'Pendapatan', 'Bajet', 'Belanja', 'Simpanan', 'Hutang', 'PayLater', 'Baki tunai'], ...H.annual(S, d.y).filter(r => r.has).map(r => [r.month, ...[r.income, r.plan, r.spent, r.saved, r.debt, r.paylater, r.cash].map(H.plain)])]), 'text/csv'),
     'pdf-m': async () => X.save('laporan-' + m + '.pdf', await X.monthPdf(S, m)), 'pdf-y': async d => X.save('laporan-' + d.y + '.pdf', await X.yearPdf(S, d.y)), print: () => window.print(),
     backup: () => X.save('hadzrin-budget-sandaran-' + H.today() + '.json', JSON.stringify({ app: 'hadzrin-budget', version: 1, exportedAt: iso(), data: S }, null, 1), 'application/json'),
-    'app-name'() { sheet('Nama app', fld('Tajuk app', inp('name', H.title(S), 'maxlength="24" autocomplete="off" placeholder="Hadzrin Budget"'), 'Kosongkan untuk guna nama asal.'), 'Simpan', async v => { const n = v.name.trim().replace(/\s+/g, ' '); await conf('profil', c => { if (n && n !== 'Hadzrin Budget') c.appName = n; else delete c.appName; }); toast('Nama app disimpan.'); }); },
+    'app-name'() { sheet('Nama app', fld('Tajuk app', inp('name', H.title(S), 'maxlength="24" autocomplete="off" placeholder="Budget Saya"'), 'Kosongkan untuk guna nama asal.'), 'Simpan', async v => { const n = v.name.trim().replace(/\s+/g, ' '); await conf('profil', c => { if (n) c.appName = n; else delete c.appName; }); toast('Nama app disimpan.'); }); },
+    /* Pengguna baharu: nama ditanya dahulu, sebelum apa-apa rekod dibuat. */
+    who(done) {
+      const nm = () => vals().name.trim().replace(/\s+/g, ' '), ti = () => nm() ? nm() + ' Budget' : 'Budget Saya';
+      sheet('Siapa nama anda?', '<p class="mute" style="margin-top:12px">Nama ini akan dipaparkan di atas app. Boleh ditukar bila-bila masa dalam Tetapan.</p>' + fld('Nama', inp('name', '', 'maxlength="16" autocomplete="given-name" placeholder="Taip nama anda"')) + '<div class="demo who" aria-hidden="true">' + LOGO + '<b id="wh">Budget Saya</b></div>', 'Teruskan', async () => { if (!nm()) throw new Error('Masukkan nama dahulu.'); return done(ti()); });
+      $('#f-name').oninput = () => { $('#wh').textContent = ti(); };
+    },
     restore: () => sheet('Pulihkan daripada fail', fld('Fail sandaran (.json)', '<input type="file" name="file" accept=".json,application/json">') + '<p class="mute" style="margin-top:12px">Rekod semasa akan diganti sepenuhnya. Muat turun sandaran dahulu jika perlu.</p>', 'Semak fail', async v => {
       if (!v.file) throw new Error('Pilih fail dahulu.'); let o; try { o = JSON.parse(await v.file.text()); } catch (e) { throw new Error('Fail bukan JSON yang sah.'); } const bad = H.checkBackup(o); if (bad) throw new Error(bad);
       const c = k => Object.keys(o.data[k]).length; if (!await ask('Ganti semua rekod?', '<p>Fail ini mengandungi ' + c('months') + ' bulan bajet dan ' + c('txns') + ' transaksi. Rekod semasa (' + Object.keys(S.months).length + ' bulan, ' + Object.keys(S.txns).length + ' transaksi) akan diganti.</p>', 'Ganti rekod', S.config.templat)) return false;
       /* Tulis yang baharu dahulu, baru buang yang tiada dalam fail. */
       for (const k of window.HBStore.COLS) for (const [id, d] of Object.entries(o.data[k])) await put(k, id, d); for (const k of window.HBStore.COLS) for (const id of Object.keys(S[k])) if (!(id in o.data[k])) await del(k, id); toast('Rekod dipulihkan.');
     }),
-    async blank() { await put('config', 'profil', { tutor: true }); await put('config', 'paylater', { shopee: { bills: [] }, plans: [] }); await put('config', 'hutang', { name: '', start: 0, regular: 0, extra: 0 }); await put('config', 'dana', { funds: [] }); await put('config', 'sasaran', { goals: [] }); await put('config', 'templat', { items: [] }); go('utama'); A.tour({}); }
+    blank: () => A.who(async name => { await put('config', 'profil', { tutor: true, appName: name }); await put('config', 'paylater', { shopee: { bills: [] }, plans: [] }); await put('config', 'hutang', { name: '', start: 0, regular: 0, extra: 0 }); await put('config', 'dana', { funds: [] }); await put('config', 'sasaran', { goals: [] }); await put('config', 'templat', { items: [] }); go('utama'); A.tour({}); return false; })
   };
   async function change(it, n, all, inMonth, due) {
     const b = H.budget(S, m), nx = clone(b); Object.assign(nx.items.find(i => i.id === it.id), n);
@@ -370,10 +376,11 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#sheet').open) render(); });
 
   /* ---------- mula ---------- */
+  let asked = false; /* pengguna yang bermula sebelum nama ditanya: tanya sekali setiap kali dibuka */
   function start(d) {
     if (d && d.m) { m = d.m; Object.assign(ui, d.ui); } route = V[location.hash.slice(1)] ? location.hash.slice(1) : 'utama'; render();
     let back = d && d.form;
-    store.start((c, o, fresh) => { S[c] = o; if (fresh) live.add(c); render(); if (back && ready()) { const b = back; back = null; txForm(b.v, b.check); } }, e => { fatal = 'Sambungan ke rekod terputus. Buka semula halaman ini. (' + (e.code || e.message) + ')'; render(); }, () => { slow = true; render(); })
+    store.start((c, o, fresh) => { S[c] = o; if (fresh) live.add(c); render(); if (!asked && ready()) { asked = true; if (H.needName(S) && !$('#sheet').open) A.who(async n => { await conf('profil', c => { c.appName = n; }); toast('Selamat datang!'); }); } if (back && ready()) { const b = back; back = null; txForm(b.v, b.check); } }, e => { fatal = 'Sambungan ke rekod terputus. Buka semula halaman ini. (' + (e.code || e.message) + ')'; render(); }, () => { slow = true; render(); })
       .catch(e => { fatal = e.message || 'Storan tidak tersedia.'; render(); });
   }
   const hot = window.claude && window.claude.hot;

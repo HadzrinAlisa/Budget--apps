@@ -1,4 +1,4 @@
-# Hadzrin Budget
+# Budget Saya
 
 App bajet peribadi dalam Bahasa Melayu. Plan Smart. Spend Wisely. Build Freedom.
 

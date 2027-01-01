@@ -20,8 +20,9 @@
   };
   const OUT = ['belanja', 'bil', 'paylater', 'hutang'];
 
-  /* Tajuk app: nama pilihan pengguna, atau nama asal. */
-  const title = S => ((S.config || {}).profil || {}).appName || 'Hadzrin Budget';
+  /* Tajuk app: nama pilihan pengguna. Hanya konfigurasi asal (ada profil.income) kekal dengan nama asal. */
+  const title = S => { const p = (S.config || {}).profil || {}; return p.appName || (p.income ? 'Hadzrin Budget' : 'Budget Saya'); };
+  const needName = S => { const c = S.config || {}, p = c.profil || {}; return !!c.templat && !p.appName && !p.income; };
 
   /* ---------- wang & tarikh ---------- */
   const sum = (a, f) => a.reduce((t, x) => t + (f ? f(x) : x), 0);
@@ -192,6 +193,11 @@
       left: T.total - outCash - saved, cash: income + drawn - outCash - saved
     };
   }
+  /* Aliran tunai sebulan. Masuk tolak bil, belanja dan simpanan sentiasa sama dengan baki tunai. */
+  function flow(S, m) {
+    const s = summary(S, m), out = txns(S).filter(t => t.month === m && OUT.includes(t.type) && cash(t)), daily = sum(out.filter(t => t.type === 'belanja'), t => t.amount);
+    return { in: s.incomeActual + s.drawn, drawn: s.drawn, bills: s.outCash - daily, daily, saved: s.saved, left: s.cash };
+  }
   function annual(S, y) {
     return Array.from({ length: 12 }, (_, i) => {
       const m = y + '-' + String(i + 1).padStart(2, '0'), has = !!(S.months || {})[m] || txns(S).some(t => t.month === m), s = summary(S, m);
@@ -274,7 +280,7 @@
   }
   const dupes = (S, t) => txns(S).filter(x => x.id !== t.id && x.type === t.type && x.date === t.date && x.amount === t.amount && (x.ref || '') === (t.ref || '') && (x.n || 0) === (t.n || 0) && (x.debt || '') === (t.debt || ''));
   function checkBackup(o) {
-    if (!o || typeof o !== 'object' || o.app !== 'hadzrin-budget') return 'Fail ini bukan sandaran Hadzrin Budget.';
+    if (!o || typeof o !== 'object' || o.app !== 'hadzrin-budget') return 'Fail ini bukan sandaran app ini.';
     if (o.version !== 1) return 'Versi sandaran tidak disokong.';
     const d = o.data; if (!d || !['config', 'months', 'checks', 'txns'].every(k => d[k] && typeof d[k] === 'object' && !Array.isArray(d[k]))) return 'Struktur sandaran tidak lengkap.';
     if (!d.config.templat || !Array.isArray(d.config.templat.items) ) return 'Konfigurasi bajet tiada dalam sandaran.';
@@ -315,7 +321,7 @@
   function ics(S, now, withBills) {
     const e = s => String(s).replace(/\\/g, '\\\\').replace(/([,;])/g, '\\$1').replace(/\n/g, '\\n'), dt = d => d.replace(/-/g, '') + 'T090000';
     const fold = l => { const o = []; let c = '', b = 0; for (const ch of l) { const n = new TextEncoder().encode(ch).length; if (b + n > 73) { o.push(c); c = ' '; b = 1; } c += ch; b += n; } o.push(c); return o.join('\r\n'); };
-    const stamp = now.replace(/-/g, '') + 'T000000Z', L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Hadzrin Budget//MS', 'CALSCALE:GREGORIAN', 'BEGIN:VTIMEZONE', 'TZID:' + TZ, 'BEGIN:STANDARD', 'DTSTART:19820101T000000', 'TZOFFSETFROM:+0800', 'TZOFFSETTO:+0800', 'TZNAME:MYT', 'END:STANDARD', 'END:VTIMEZONE'];
+    const stamp = now.replace(/-/g, '') + 'T000000Z', L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Budget Saya//MS', 'CALSCALE:GREGORIAN', 'BEGIN:VTIMEZONE', 'TZID:' + TZ, 'BEGIN:STANDARD', 'DTSTART:19820101T000000', 'TZOFFSETFROM:+0800', 'TZOFFSETTO:+0800', 'TZNAME:MYT', 'END:STANDARD', 'END:VTIMEZONE'];
     const ev = (uid, d, title, body, rule, trig) => L.push('BEGIN:VEVENT', 'UID:' + uid + '@hadzrin-budget', 'DTSTAMP:' + stamp, 'DTSTART;TZID=' + TZ + ':' + dt(d), 'DURATION:PT30M', ...(rule ? ['RRULE:' + rule] : []), 'SUMMARY:' + e(title), 'DESCRIPTION:' + e(body), 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + e(title), 'TRIGGER:' + trig, 'END:VALARM', 'END:VEVENT');
     let a = now.slice(0, 7); while (dim(a) < 30 || moneyDay(a) < now) a = addM(a, 1);
     let f = now.slice(0, 4) + '-02'; if (moneyDay(f) < now) f = addM(f, 12);
@@ -334,7 +340,7 @@
     return L.map(fold).join('\r\n') + '\r\n';
   }
 
-  const HB = { title, billName, groupName, TZ, GROUPS, TYPES, OUT, sum, fmt, plain, parseRM, today, isMonth, isDate, dim, addM, diffM, nameM, shortM, nameD, days, dueOf, moneyDay, txns, cash, cmp, salary, itemPaid, itemStatus, billAccs, billAcc, payLaterLeft, debtOf, debts, debtSum, plan, plans, draft, budget, totals, revise, fund, funds, debt, principal, project, projectFrom, summary, annual, years, checklist, upcoming, alerts, validate, dupes, checkBackup, refName, csvTxns, csvMonth, csv, ics };
+  const HB = { title, needName, flow, billName, groupName, TZ, GROUPS, TYPES, OUT, sum, fmt, plain, parseRM, today, isMonth, isDate, dim, addM, diffM, nameM, shortM, nameD, days, dueOf, moneyDay, txns, cash, cmp, salary, itemPaid, itemStatus, billAccs, billAcc, payLaterLeft, debtOf, debts, debtSum, plan, plans, draft, budget, totals, revise, fund, funds, debt, principal, project, projectFrom, summary, annual, years, checklist, upcoming, alerts, validate, dupes, checkBackup, refName, csvTxns, csvMonth, csv, ics };
   root.HB = HB;
   if (typeof module !== 'undefined' && module.exports) module.exports = HB;
 })(typeof window !== 'undefined' ? window : globalThis);
